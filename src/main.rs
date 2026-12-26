@@ -1,0 +1,46 @@
+//! The command line: train, write, bench.
+
+use nano_tensa::data::{Rng, Vocab};
+use nano_tensa::gpu::Gpu;
+use nano_tensa::model::Model;
+use nano_tensa::train::TEMPERATURE;
+use nano_tensa::{bench, train, write};
+use std::error::Error;
+use std::io::{Write, stdout};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const HELP: &str = "用法:
+  nano-tensa train [步数]                  从头训练,模型存到 out/model.bin
+  nano-tensa write [开头] [温度] [种子]    接着开头写一首诗
+  nano-tensa bench                         测矩阵乘法的速度";
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let arg = |i: usize| args.get(i).map(String::as_str);
+    match arg(0) {
+        Some("train") => train::train(&Gpu::new(), arg(1).unwrap_or("3000").parse()?, "out")?,
+        Some("write") => {
+            let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+            let temperature = arg(2).map_or(Ok(TEMPERATURE), str::parse)?;
+            let seed = arg(3).map_or(Ok(now), str::parse)?;
+            write_one(arg(1).unwrap_or(""), temperature, seed)?;
+        }
+        Some("bench") => bench::bench(&Gpu::new()),
+        _ => println!("{HELP}"),
+    }
+    Ok(())
+}
+
+fn write_one(opening: &str, temperature: f32, seed: u64) -> Result<(), Box<dyn Error>> {
+    let (gpu, vocab) = (Gpu::new(), Vocab::load());
+    let model =
+        Model::load(&gpu, "out/model.bin").map_err(|e| format!("out/model.bin: {e}(先运行 train)"))?;
+    let show = |text: String| {
+        print!("{}", text.replace('。', "。\n"));
+        stdout().flush().unwrap();
+    };
+    show(opening.to_string());
+    let opening = vocab.encode(opening)?;
+    write::write_poem(&gpu, &model, &opening, temperature, &mut Rng(seed), |id| show(vocab.decode(&[id])));
+    Ok(())
+}
