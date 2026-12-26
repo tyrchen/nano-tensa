@@ -67,7 +67,7 @@ fn main() -> std::io::Result<()> {
     )
 }
 
-/// The ten likeliest characters after `opening`, and where the right one stands.
+/// The forty likeliest characters after `opening`, and where the right one stands.
 fn guesses(gpu: &Gpu, vocab: &Vocab, model: &Model, opening: &[u32], right: u32) -> String {
     let mut tape = Tape::new(gpu);
     let scores = model.forward(&mut tape, &gpu.ids(&[&[END], opening].concat()), 1, None);
@@ -75,7 +75,7 @@ fn guesses(gpu: &Gpu, vocab: &Vocab, model: &Model, opening: &[u32], right: u32)
     let mut order: Vec<usize> = (0..shares.len()).collect();
     order.sort_by(|&x, &y| shares[y].total_cmp(&shares[x]));
     let top: Vec<String> =
-        order[..10].iter().map(|&i| format!("[{:?},{:.5}]", vocab.decode(&[i as u32]), shares[i])).collect();
+        order[..40].iter().map(|&i| format!("[{:?},{:.5}]", vocab.decode(&[i as u32]), shares[i])).collect();
     let rank = order.iter().position(|&i| i == right as usize).unwrap() + 1;
     format!(r#""right":{:.5},"rank":{rank},"top":[{}]"#, shares[right as usize], top.join(","))
 }
