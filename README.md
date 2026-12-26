@@ -14,6 +14,9 @@ cargo run --release write 春风           # 接着“春风”写一首诗
 cargo run --release write 春风 0.8 1     # 指定温度和种子,每次结果一样
 cargo run --release bench                # 测矩阵乘法的速度
 cargo run --release --example teach      # 让它单独练一首《静夜思》,看它几步背会
+cargo run --release --example line       # 猜一条直线、量误差、往回推:让程序自己越猜越准
+cargo run --release --example count      # 不用跑模型,先数清每种计算要做几次、搬多少字节
+cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
 ```
 
