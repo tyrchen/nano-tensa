@@ -17,11 +17,12 @@ assert hashlib.sha256(raw).hexdigest() == SHA256, "the csv is not the version we
 rows = [row["内容"] for row in csv.DictReader(io.StringIO(raw.decode("utf-8")))]
 
 # 1. Keep the regular forms: 4 or 8 lines, every line 5 or every line 7 characters.
+#    The source writes 囗 where a character has been lost; those poems go too.
 poems = []
 for text in rows:
     lines = [line for line in re.split("[，。？！；、：]", text.strip()) if line]
     regular = len(lines) in (4, 8) and {len(line) for line in lines} in ({5}, {7})
-    if regular and all("\u4e00" <= c <= "\u9fff" for c in "".join(lines)):
+    if regular and all("\u4e00" <= c <= "\u9fff" and c != "囗" for c in "".join(lines)):
         poems.append(lines)
 print(f"{len(rows)} poems in the csv, {len(poems)} in a regular form")
 
