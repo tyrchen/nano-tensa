@@ -3,6 +3,8 @@ name = "nano-tensa"
 version = "0.1.0"
 edition = "2024"
 description = "A tiny training and inference engine for Apple GPUs that learns to write Tang poems"
+license = "MIT"
+repository = "https://github.com/tyrchen/nano-tensa"
 publish = false
 
 # Bindings to Apple's Metal, and nothing else.

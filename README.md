@@ -42,3 +42,7 @@ cargo test --release                     # 检查每一步算得对不对
 ## 数据
 
 诗来自 [Werneror/Poetry](https://github.com/Werneror/Poetry)(MIT 许可),清洗后有 28,536 首用来训练,1,475 首用来检验。来源、清洗办法和许可见 `data/SOURCE.md`。
+
+## 许可
+
+代码用 [MIT 许可](LICENSE)。
