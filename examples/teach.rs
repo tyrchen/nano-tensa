@@ -11,7 +11,7 @@ use nano_tensa::write::{probabilities, write_poem};
 use std::fs;
 use std::time::Instant;
 
-const POEM: &str = "床前明月光，疑是地上霜。举头望山月，低头思故乡。";
+const POEM: &str = "床前明月光，疑是地上霜。举头望明月，低头思故乡。";
 const PROMPT: &str = "床前明月";
 const STEPS: usize = 7;
 const RATE: f32 = 1e-4;
