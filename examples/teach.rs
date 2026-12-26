@@ -86,6 +86,10 @@ fn trace(gpu: &Gpu, vocab: &Vocab, model: &Model, opening: &[u32]) -> String {
     let tokens = [&[END], opening].concat();
     let mut tape = Tape::new(gpu);
     model.forward(&mut tape, &gpu.ids(&tokens), 1, None);
+    // What the engine is handed and what it orders: the character table (meaning + place) that
+    // enters the first layer, and the GPU commands of one forward pass in their order.
+    let commands: Vec<&str> = tape.nodes.iter().skip(model.weights.len()).map(|n| n.name).collect();
+    let first_add = tape.nodes.iter().position(|n| n.name == "add").unwrap();
     let softmax = tape.nodes.iter().position(|n| n.name == "softmax").unwrap();
     let heads: Vec<usize> = (0..softmax).filter(|&i| tape.nodes[i].name == "split_heads").collect();
     let head = |t: &Tensor| {
@@ -93,9 +97,15 @@ fn trace(gpu: &Gpu, vocab: &Vocab, model: &Model, opening: &[u32]) -> String {
         let row = |i: usize| format!("{:?}", &data[(HEAD * rows + i) * cols..][..cols]);
         format!("[{}]", (0..rows).map(row).collect::<Vec<_>>().join(","))
     };
+    let table: Vec<String> = gpu
+        .read(&tape.value(first_add))
+        .chunks(CONFIG.dim)
+        .map(|row| format!("[{}]", row.iter().map(|v| format!("{v:.3}")).collect::<Vec<_>>().join(",")))
+        .collect();
     let characters: Vec<String> = tokens.iter().map(|&t| vocab.decode(&[t])).collect();
     format!(
-        "{{\"characters\":{characters:?},\"layer\":0,\"head\":{HEAD},\n\"A\":{},\n\"B_one_key_per_row\":{},\n\"C\":{},\n\"attention\":{}}}",
+        "{{\"characters\":{characters:?},\"token_ids\":{tokens:?},\n\"table\":[{}],\n\"commands\":{commands:?},\n\"layer\":0,\"head\":{HEAD},\n\"A\":{},\n\"B_one_key_per_row\":{},\n\"C\":{},\n\"attention\":{}}}",
+        table.join(","),
         head(&tape.value(heads[0])),
         head(&tape.value(heads[1])),
         head(&tape.value(softmax - 1)),
