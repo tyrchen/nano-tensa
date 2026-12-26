@@ -13,6 +13,7 @@ cargo run --release train                # 从头训练 3000 步
 cargo run --release write 春风           # 接着“春风”写一首诗
 cargo run --release write 春风 0.8 1     # 指定温度和种子,每次结果一样
 cargo run --release bench                # 测矩阵乘法的速度
+cargo run --release --example teach      # 让它单独练一首《静夜思》,看它几步背会
 cargo test --release                     # 检查每一步算得对不对
 ```
 
