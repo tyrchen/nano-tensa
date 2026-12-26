@@ -39,8 +39,8 @@ fn write_one(opening: &str, temperature: f32, seed: u64) -> Result<(), Box<dyn E
         print!("{}", text.replace('。', "。\n"));
         stdout().flush().unwrap();
     };
+    let ids = vocab.encode(opening)?;
     show(opening.to_string());
-    let opening = vocab.encode(opening)?;
-    write::write_poem(&gpu, &model, &opening, temperature, &mut Rng(seed), |id| show(vocab.decode(&[id])));
+    write::write_poem(&gpu, &model, &ids, temperature, &mut Rng(seed), |id| show(vocab.decode(&[id])));
     Ok(())
 }
