@@ -30,7 +30,7 @@ pub enum Way {
 /// Up to so many rows of a head go one by one.
 pub const FEW: usize = 4;
 /// Up to so many characters, training is faster with a table: it is small, and the way back finds it ready.
-pub const SHORT: usize = 256;
+pub const SHORT: usize = 384;
 /// The rows of a block, and the longest key; attention_blocks.metal has the same numbers.
 const ROWS: usize = 16;
 const WIDTH: usize = 128;

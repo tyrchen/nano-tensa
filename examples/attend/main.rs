@@ -44,17 +44,18 @@ struct Limits {
 /// a command buffer.
 const PASS: usize = 1 << 28;
 
-fn time_row(clock: &Clock, lab: &Lab, limits: &Limits, cache: &Cache, rung: row::Rung) -> String {
+fn time_row(clock: &Clock, lab: &Lab, limits: &Limits, cache: &Cache, rung: row::Rung, note: &str) -> String {
+    let name = rung.name() + note;
     let (seen, bytes) = (cache.seen, cache.bytes());
     let times = PASS.div_ceil(bytes).min(16);
     let speed = || (bytes * times) as f64 / cache.run(lab, rung, times) / 1e9;
-    let runs = clock.runs(&format!("{seen} {}", rung.name()), speed);
+    let runs = clock.runs(&format!("{seen} {name}"), speed);
     let ms = bytes as f64 / runs.median() / 1e6;
     let least = [bytes as f64 / limits.read, 2.0 * cache.multiplications() as f64 / limits.compute];
-    println!("  {seen:>5} seen  {:<52} {ms:>8.3} ms  {:>6.1} GB/s", rung.name(), runs.median());
+    println!("  {seen:>5} seen  {:<52} {ms:>8.3} ms  {:>6.1} GB/s", name, runs.median());
     format!(
         "{{\"seen\":{seen},\"rung\":{:?},\"ms\":{ms:.4},\"moving_at_least_ms\":{:.4},\"computing_at_least_ms\":{:.4},\"bytes\":{bytes},{}}}",
-        rung.name(),
+        name,
         least[0] / 1e6,
         least[1] / 1e6,
         runs.json()
@@ -73,35 +74,45 @@ fn ladder(clock: &Clock, limits: &Limits) -> String {
             .chain([1, 2, 4, 8, 16, 32].map(groups))
             .chain([row::Rung::Engine])
         {
-            rows.push(time_row(clock, &lab, limits, &cache, rung));
+            rows.push(time_row(clock, &lab, limits, &cache, rung, ""));
         }
     }
     rows.join(",\n")
 }
 
-/// The other choices, one changed at a time.
+/// The other choices, one changed at a time. Whatever can use the same cache does. Where the system puts a cache
+/// makes a difference too, so the plain one is measured again in fresh memory, three times.
 fn choices(clock: &Clock, limits: &Limits) -> String {
     let lab = Lab::new(clock.chip);
     let best = Many { groups: 16, ..PLAIN };
-    let all = [
+    let alike = vec![
         best,
         Many { groups: 1, teams: 16, ..best },
         Many { groups: 4, teams: 4, ..best },
         Many { together: true, ..best },
         Many { at_once: 4, ..best },
         Many { together: true, at_once: 4, ..best },
-        Many { side_by_side: true, ..best },
-        Many { side_by_side: true, together: true, at_once: 4, ..best },
-        Many { real: Real::Fp16, ..best },
-        Many { real: Real::Bf16, ..best },
         Many { only_fetch: true, ..best },
         Many { at_hand: true, ..best },
     ];
+    let side_by_side = Many { side_by_side: true, ..best };
+    let kinds = [
+        alike,
+        vec![side_by_side, Many { together: true, at_once: 4, ..side_by_side }],
+        vec![Many { real: Real::Fp16, ..best }],
+        vec![Many { real: Real::Bf16, ..best }],
+    ];
     let mut rows = vec![];
     for seen in [65, 1025, 4097] {
-        for how in all {
-            let cache = Cache::new(clock.chip, seen, LAYERS, how, 1.0);
-            rows.push(time_row(clock, &lab, limits, &cache, row::Rung::Many(how)));
+        for kind in &kinds {
+            let cache = Cache::new(clock.chip, seen, LAYERS, kind[0], 1.0);
+            for &how in kind {
+                rows.push(time_row(clock, &lab, limits, &cache, row::Rung::Many(how), ""));
+            }
+        }
+        let fresh = [1, 2, 3].map(|_| Cache::new(clock.chip, seen, LAYERS, best, 1.0));
+        for (cache, note) in fresh.iter().zip([", fresh memory 1", ", fresh memory 2", ", fresh memory 3"]) {
+            rows.push(time_row(clock, &lab, limits, cache, row::Rung::Many(best), note));
         }
     }
     rows.join(",\n")
