@@ -295,7 +295,7 @@ fn norm(tape: &mut Tape, x: Var, weight: Option<Var>) -> Var {
 
 /// For every place in the text, the cosines and then the sines of `width / 2` angles. The
 /// first angle grows by one radian per character, the last ones hardly move.
-fn angles(gpu: &Gpu, start: usize, chars: usize, width: usize, slowest: f64) -> Tensor {
+pub fn angles(gpu: &Gpu, start: usize, chars: usize, width: usize, slowest: f64) -> Tensor {
     let mut table = vec![];
     for place in start..start + chars {
         let angle = |j: usize| place as f64 / slowest.powf(2.0 * j as f64 / width as f64);

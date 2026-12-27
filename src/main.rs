@@ -4,6 +4,7 @@ use nano_tensa::data::{Rng, Vocab};
 use nano_tensa::gpu::Gpu;
 use nano_tensa::model::Model;
 use nano_tensa::train::TEMPERATURE;
+use nano_tensa::words::Words;
 use nano_tensa::{bench, chat, train, write};
 use std::error::Error;
 use std::io::{Write, stdout};
@@ -27,7 +28,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             write_one(arg(1).unwrap_or(""), temperature, seed)?;
         }
         Some("chat") => {
-            chat::chat(arg(1).ok_or(HELP)?, arg(2).map_or(Ok(1), str::parse)?)?;
+            let (gpu, folder) = (Gpu::new(), arg(1).ok_or(HELP)?);
+            let words = Words::open(&format!("{folder}/tokenizer.json"))?;
+            let model = Model::open(&gpu, folder)?;
+            chat::chat(&gpu, &words, &model, arg(2).map_or(Ok(1), str::parse)?)?;
         }
         Some("bench") => bench::bench(&Gpu::new()),
         _ => println!("{HELP}"),

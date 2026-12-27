@@ -39,10 +39,7 @@ pub fn page(words: &Words, turns: &[Turn], think: bool) -> Vec<u32> {
     page
 }
 
-pub fn chat(folder: &str, seed: u64) -> Result<(), Box<dyn Error>> {
-    let gpu = Gpu::new();
-    let words = Words::open(&format!("{folder}/tokenizer.json"))?;
-    let model = Model::open(&gpu, folder)?;
+pub fn chat(gpu: &Gpu, words: &Words, model: &Model, seed: u64) -> Result<(), Box<dyn Error>> {
     println!("{}: {} 个参数。输入一句话,按回车;Ctrl-D 结束。", gpu.name(), model.config.parameters());
 
     let ends = [words.mark("<|im_end|>"), words.mark("<|endoftext|>")];
@@ -58,10 +55,10 @@ pub fn chat(folder: &str, seed: u64) -> Result<(), Box<dyn Error>> {
         }
         turns.push(("user", line));
         // The whole conversation is read again for every answer: slow, but plain.
-        let page = page(&words, &turns, false);
+        let page = page(words, &turns, false);
         let clock = Instant::now();
         let mut waiting = vec![]; // bytes that are not a whole character yet
-        let answer = write(&gpu, &model, &page, LONGEST, |scores| {
+        let answer = write(gpu, model, &page, LONGEST, |scores| {
             let next = pick(scores, 0.7, &mut rng);
             if ends.contains(&next) {
                 return None;
