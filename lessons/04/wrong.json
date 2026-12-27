@@ -1,0 +1,271 @@
+{
+ "start_files": {
+  "checks.rs": "lessons/04/answer.rs"
+ },
+ "wrong": [
+  {
+   "name": "the loops add up the wrong cells",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "c[i][j] += a[i][k] * b[k][j];",
+     "c[i][j] += a[i][k] * b[j % b.len()][k % b[0].len()];"
+    ]
+   ],
+   "caught_by": "blank_1_the_slow_answer"
+  },
+  {
+   "name": "the product is compared with the machine itself",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "same(\"A x B\", &machine.times(&a, &b, false), &times(&a, &b), 1e-5);",
+     "same(\"A x B\", &machine.times(&a, &b, false), &machine.times(&a, &b, false), 1e-5);"
+    ],
+    [
+     "same(\"A x Bᵀ\", &machine.times(&a, &lying, true), &times(&a, &turned(&lying)), 1e-5);",
+     "same(\"A x Bᵀ\", &machine.times(&a, &lying, true), &machine.times(&a, &lying, true), 1e-5);"
+    ]
+   ],
+   "caught_by": "blank_1_the_slow_answer",
+   "misses": [
+    "转置忘了换步长"
+   ]
+  },
+  {
+   "name": "only the product without a flip is tried",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "        same(\"A x Bᵀ\", &machine.times(&a, &lying, true), &times(&a, &turned(&lying)), 1e-5);\n",
+     ""
+    ]
+   ],
+   "caught_by": "blank_1_the_slow_answer",
+   "misses": [
+    "转置忘了换步长"
+   ]
+  },
+  {
+   "name": "the slopes are compared with nudging the machine itself",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "let step = 1e-4;",
+     "let step = 1e-2;"
+    ],
+    [
+     "same(\"W 的坡度\", &dw, &nudge(&w, &|w| slow_loss(&x, w, &b)), 1e-4);",
+     "same(\"W 的坡度\", &dw, &nudge(&w, &|w| machine.loss(&x, w, &b)), 1e-2);"
+    ],
+    [
+     "same(\"b 的坡度\", &db, &nudge(&b, &|b| slow_loss(&x, &w, b)), 1e-4);",
+     "same(\"b 的坡度\", &db, &nudge(&b, &|b| machine.loss(&x, &w, b)), 1e-2);"
+    ]
+   ],
+   "caught_by": "blank_2_nudging",
+   "misses": [
+    "转置忘了换步长"
+   ]
+  },
+  {
+   "name": "the machine itself is nudged by less than single precision can show",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "let step = 1e-4;",
+     "let step = 1e-7;"
+    ],
+    [
+     "same(\"W 的坡度\", &dw, &nudge(&w, &|w| slow_loss(&x, w, &b)), 1e-4);",
+     "same(\"W 的坡度\", &dw, &nudge(&w, &|w| machine.loss(&x, w, &b)), 1e-2);"
+    ],
+    [
+     "same(\"b 的坡度\", &db, &nudge(&b, &|b| slow_loss(&x, &w, b)), 1e-4);",
+     "same(\"b 的坡度\", &db, &nudge(&b, &|b| machine.loss(&x, &w, b)), 1e-2);"
+    ]
+   ],
+   "caught_by": "blank_2_nudging"
+  },
+  {
+   "name": "W is symmetric",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "let (x, w, b) = (numbers(4, 4, 3), numbers(5, 3, 3), numbers(6, 1, 3));",
+     "let (x, w, b) = (numbers(4, 4, 3), numbers(5, 3, 3), numbers(6, 1, 3));\n    let w: Matrix = (0..3).map(|i| (0..3).map(|j| w[i][j] + w[j][i]).collect()).collect();"
+    ]
+   ],
+   "caught_by": "blank_2_nudging",
+   "misses": [
+    "乘法倒着算,忘了转置"
+   ]
+  },
+  {
+   "name": "x has a single row",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "numbers(4, 4, 3)",
+     "numbers(1, 1, 3)"
+    ]
+   ],
+   "caught_by": "blank_2_nudging",
+   "misses": [
+    "一行加到很多行,坡度只收一份"
+   ]
+  },
+  {
+   "name": "all numbers are positive",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "let (x, w, b) = (numbers(4, 4, 3), numbers(5, 3, 3), numbers(6, 1, 3));",
+     "let (x, w, b) = (numbers(4, 4, 3), numbers(5, 3, 3), numbers(6, 1, 3));\n    let [x, w, b] = [x, w, b].map(|m| m.iter().map(|r| r.iter().map(|x| x.abs() + 0.1).collect()).collect::<Matrix>());"
+    ]
+   ],
+   "caught_by": "blank_2_nudging",
+   "misses": [
+    "relu 倒着走,全都放行"
+   ]
+  },
+  {
+   "name": "only the scores after the opening are compared",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "same(\"分数\", &one_by_one(engine, &[&text])[0], &engine.read_at_once(&text), 1e-4);",
+     "same(\"分数\", &one_by_one(engine, &[&text])[0][2..3].to_vec(), &engine.read_at_once(&text)[2..3].to_vec(), 1e-4);"
+    ]
+   ],
+   "caught_by": "blank_3_one_character_at_a_time",
+   "misses": [
+    "新字的位置不往前走",
+    "新字的遮挡不往前走",
+    "新写的字没有存进缓存"
+   ]
+  },
+  {
+   "name": "only the first character after the opening is compared",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "same(\"分数\", &one_by_one(engine, &[&text])[0], &engine.read_at_once(&text), 1e-4);",
+     "same(\"分数\", &one_by_one(engine, &[&text])[0][3..4].to_vec(), &engine.read_at_once(&text)[3..4].to_vec(), 1e-4);"
+    ]
+   ],
+   "caught_by": "blank_3_one_character_at_a_time",
+   "misses": [
+    "新写的字没有存进缓存"
+   ]
+  },
+  {
+   "name": "one by one is compared with one by one",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "same(\"分数\", &one_by_one(engine, &[&text])[0], &engine.read_at_once(&text), 1e-4);",
+     "same(\"分数\", &one_by_one(engine, &[&text])[0], &one_by_one(engine, &[&text])[0], 1e-4);"
+    ]
+   ],
+   "caught_by": "blank_3_one_character_at_a_time",
+   "misses": [
+    "新字的位置不往前走",
+    "新字的遮挡不往前走",
+    "新写的字没有存进缓存",
+    "开头的最后一个字读了两遍",
+    "忘了遮挡"
+   ]
+  },
+  {
+   "name": "the two texts are the same",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "let (a, b) = (characters(1, 16), characters(2, 16));",
+     "let (a, b) = (characters(1, 16), characters(1, 16));"
+    ]
+   ],
+   "caught_by": "blank_4_alone_and_beside_another",
+   "misses": [
+    "两段文字的缓存拿反了"
+   ]
+  },
+  {
+   "name": "the two texts are too short",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "let (a, b) = (characters(1, 16), characters(2, 16));",
+     "let (a, b) = (characters(1, 8), characters(2, 8));"
+    ]
+   ],
+   "caught_by": "blank_4_alone_and_beside_another",
+   "misses": [
+    "两段文字的缓存拿反了"
+   ]
+  },
+  {
+   "name": "alone is compared with alone",
+   "file": "lessons/04/answer.rs",
+   "edits": [
+    [
+     "let together = one_by_one(engine, &[&a, &b]);",
+     "let together = [&a, &b].map(|text| one_by_one(engine, &[text]).remove(0));"
+    ]
+   ],
+   "caught_by": "blank_4_alone_and_beside_another",
+   "misses": [
+    "两段文字的缓存拿反了"
+   ]
+  },
+  {
+   "name": "every check compares the machine with itself",
+   "file": "lessons/04/answer.rs",
+   "show": "weak",
+   "edits": [
+    [
+     "same(\"A x B\", &machine.times(&a, &b, false), &times(&a, &b), 1e-5);",
+     "same(\"A x B\", &machine.times(&a, &b, false), &machine.times(&a, &b, false), 1e-5);"
+    ],
+    [
+     "same(\"A x Bᵀ\", &machine.times(&a, &lying, true), &times(&a, &turned(&lying)), 1e-5);",
+     "same(\"A x Bᵀ\", &machine.times(&a, &lying, true), &machine.times(&a, &lying, true), 1e-5);"
+    ],
+    [
+     "let step = 1e-4;",
+     "let step = 1e-2;"
+    ],
+    [
+     "same(\"W 的坡度\", &dw, &nudge(&w, &|w| slow_loss(&x, w, &b)), 1e-4);",
+     "same(\"W 的坡度\", &dw, &nudge(&w, &|w| machine.loss(&x, w, &b)), 1e-2);"
+    ],
+    [
+     "same(\"b 的坡度\", &db, &nudge(&b, &|b| slow_loss(&x, &w, b)), 1e-4);",
+     "same(\"b 的坡度\", &db, &nudge(&b, &|b| machine.loss(&x, &w, b)), 1e-2);"
+    ],
+    [
+     "same(\"分数\", &one_by_one(engine, &[&text])[0], &engine.read_at_once(&text), 1e-4);",
+     "same(\"分数\", &one_by_one(engine, &[&text])[0], &one_by_one(engine, &[&text])[0], 1e-4);"
+    ],
+    [
+     "let together = one_by_one(engine, &[&a, &b]);",
+     "let together = [&a, &b].map(|text| one_by_one(engine, &[text]).remove(0));"
+    ]
+   ],
+   "caught_by": "blank_2_nudging",
+   "misses": [
+    "转置忘了换步长"
+   ],
+   "slips": [
+    "转置忘了换步长",
+    "新字的位置不往前走",
+    "新字的遮挡不往前走",
+    "新写的字没有存进缓存",
+    "开头的最后一个字读了两遍",
+    "忘了遮挡",
+    "两段文字的缓存拿反了"
+   ]
+  }
+ ]
+}

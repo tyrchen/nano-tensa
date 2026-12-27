@@ -3,12 +3,17 @@
 
     python3 lessons/check.py [02 ...]        every lesson, or the ones named
     python3 lessons/check.py --record 02     write expected.jsonl again from the engine
+    python3 lessons/check.py --show 04       print what the program says: blanks empty, weak checks, answer
 
 For each lesson:
 1. outside its blanks, every start file is still the same text as the engine's own file;
 2. with the blanks empty, every test fails, and says which blank is missing;
 3. with the engine's own files, every test passes;
 4. every mistake listed in wrong.json is caught by the test named there.
+
+In lesson 4 the viewer writes the checks, so the "mistakes" of wrong.json are weak checks. For those,
+`misses` lists the planted mistakes that the named test must report as missed, no more and no less, and
+`slips` those that get past all checks together.
 """
 
 import json
@@ -23,8 +28,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BLANK = re.compile(r"[ \t]*// >>> .*?// <<<\n", re.S)
 
 
-def cargo(verb, lesson, *more, root=ROOT):
-    command = ["cargo", verb, "--release", "--example", f"lesson-{lesson}", *more]
+def cargo(verb, lesson, *more, root=ROOT, quiet=False):
+    command = ["cargo", verb, *["--quiet"] * quiet, "--release", "--example", f"lesson-{lesson}", *more]
     # The spoiled copy has a target folder of its own: cargo takes it for the same package,
     # and in a shared folder the next build of the real files could be a spoiled one.
     where = {} if root == ROOT else {"CARGO_TARGET_DIR": str(ROOT / "out/lesson-check-target")}
@@ -44,11 +49,45 @@ def tests(lesson, *more, root=ROOT):
 
 def same_outside_blanks(start, engine):
     pattern = ".*?".join(re.escape(piece.strip("\n")) for piece in BLANK.split(start.read_text()))
-    text = engine.read_text()
-    found = re.search(pattern, text, re.S)
-    whole = engine.suffix != ".rs" or (found and found.group().strip() == text.strip())
-    if not found or not whole:
+    # A kernel is a part of the engine's file, everything else is the whole of it.
+    match = re.fullmatch if engine.suffix == ".rs" else re.search
+    if not match(pattern.strip(), engine.read_text().strip(), re.S):
         sys.exit(f"{start} has drifted away from {engine}: copy the engine's file and cut the blanks again")
+
+
+def spoil(wrong):
+    """A copy of the repository with one mistake in it, so that a mistake never touches the real files."""
+    copy = ROOT / "out/lesson-check"
+    shutil.rmtree(copy, ignore_errors=True)
+    copy.mkdir(parents=True)
+    for name in ["Cargo.toml", "Cargo.lock"]:
+        shutil.copy(ROOT / name, copy)
+    for name in ["src", "lessons", "examples"]:
+        shutil.copytree(ROOT / name, copy / name)
+    (copy / "data").symlink_to(ROOT / "data")
+    path = copy / wrong["file"]
+    text = path.read_text()
+    for right, spoiled in wrong.get("edits") or [[wrong["right"], wrong["wrong"]]]:
+        if text.count(right) != 1:
+            sys.exit(f"{wrong['name']}: the line to spoil is not there exactly once")
+        text = text.replace(right, spoiled)
+    path.write_text(text)
+    return copy
+
+
+def planted(text):
+    """The names of planted mistakes in a list such as 甲、乙."""
+    return set(text.split("、"))
+
+
+def show(lesson):
+    """What the viewer sees in three cases."""
+    plan = json.loads((ROOT / "lessons" / lesson / "wrong.json").read_text())
+    weak = next(wrong for wrong in plan["wrong"] if "slips" in wrong)
+    for name, more, root in [("empty", [], ROOT), ("weak", ["--features", "solution"], spoil(weak)),
+                             ("answer", ["--features", "solution"], ROOT)]:
+        cargo("build", lesson, *more, root=root)
+        print(f"===== {name}\n{cargo('run', lesson, *more, root=root, quiet=True)[1]}")
 
 
 def record(lesson):
@@ -80,30 +119,29 @@ def check(lesson):
         sys.exit(f"the solution fails: {failed}")
     print(f"{lesson}: solution  {len(passed)} tests pass")
 
-    # A copy of the repository, so that a mistake never touches the real files.
-    copy = ROOT / "out/lesson-check"
     for wrong in plan["wrong"]:
-        shutil.rmtree(copy, ignore_errors=True)
-        copy.mkdir(parents=True)
-        for name in ["Cargo.toml", "Cargo.lock"]:
-            shutil.copy(ROOT / name, copy)
-        for name in ["src", "lessons"]:
-            shutil.copytree(ROOT / name, copy / name)
-        (copy / "data").symlink_to(ROOT / "data")
-        path = copy / wrong["file"]
-        text = path.read_text()
-        if text.count(wrong["right"]) != 1:
-            sys.exit(f"{wrong['name']}: the line to spoil is not there exactly once")
-        path.write_text(text.replace(wrong["right"], wrong["wrong"]))
+        copy = spoil(wrong)
         _, failed = tests(lesson, "--features", "solution", root=copy)
         if wrong["caught_by"] not in failed:
             sys.exit(f"NOT CAUGHT by {wrong['caught_by']}: {wrong['name']} (failed: {failed or 'nothing'})")
+        if "misses" in wrong:
+            test = ["--features", "solution", "--", "--exact", f"tests::{wrong['caught_by']}"]
+            missed = re.search(r"处漏了:(.*)", cargo("test", lesson, *test, root=copy)[1])
+            missed = planted(missed.group(1)) if missed else set()
+            if missed != set(wrong["misses"]):
+                sys.exit(f"{wrong['name']}: misses {missed or 'nothing'}, not {wrong['misses']}")
+        if "slips" in wrong:
+            output = cargo("run", lesson, "--features", "solution", root=copy)[1]
+            slipped = set(re.findall(r"^  (.*?)  .*溜走了$", output, re.M))
+            if slipped != set(wrong["slips"]):
+                sys.exit(f"{wrong['name']}: {slipped or 'nothing'} slips through, not {wrong['slips']}")
         print(f"{lesson}: mistake   {wrong['name']}: caught by {', '.join(sorted(failed))}")
-    shutil.rmtree(copy, ignore_errors=True)
+    shutil.rmtree(ROOT / "out/lesson-check", ignore_errors=True)
 
 
 if __name__ == "__main__":
     words = sys.argv[1:]
-    lessons = [w for w in words if w != "--record"] or sorted(p.name for p in (ROOT / "lessons").iterdir() if p.is_dir())
+    work = record if "--record" in words else show if "--show" in words else check
+    lessons = [w for w in words if not w.startswith("--")] or sorted(p.name for p in (ROOT / "lessons").iterdir() if p.is_dir())
     for lesson in lessons:
-        record(lesson) if "--record" in words else check(lesson)
+        work(lesson)

@@ -22,7 +22,9 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 | `tests.rs` | 测试,先写好了 |
 | `wrong.json` | 几种常见的错,用来检查测试本身管不管用 |
 
-参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
+第 4 集反过来,写的是检查,所以多几个文件:`checks.rs` 是要写的,`machines.rs` 是拿来检查的引擎,`planted.rs` 是种下的十二个错,`answer.rs` 是答案。`cargo run` 打出一张表,看哪个错被抓住,哪个溜走了。
+
+别的集,参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
 
 ## 给维护的人
 
@@ -30,8 +32,11 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 python3 lessons/check.py             # 检查全部作业
 python3 lessons/check.py 02          # 只检查第 2 集
 python3 lessons/check.py --record 02 # 引擎的训练变了以后,重新记录标准的损失
+python3 lessons/check.py --show 04   # 第 4 集:空着、检查太弱、答案,三种情况各打印一遍
 ```
 
 它检查四件事:起点除了空着的地方,和 `src/` 一字不差;空着的时候每个测试都失败,而且说得出是哪一处没写;参考答案全部通过;`wrong.json` 里的每一种错都会被指定的测试抓住。改了 `src/` 就要跑一遍。
+
+第 4 集的 `wrong.json` 里放的是写得不够好的检查。`misses` 是这一处会漏掉的错,`slips` 是四处加起来还会溜走的错,多一个少一个都不行。
 
 加一集:建一个文件夹,把要写的文件从 `src/` 抄过来挖空,在 `Cargo.toml` 里加一段 `[[example]]`。要换 GPU 程序,只写那一个 kernel 就行,`kernels.rs` 会按名字替换。
