@@ -1,0 +1,6 @@
+[
+{"episode":3,"date":"2026-12-26 20:42","commit":"e01-5-gfbcdce4-dirty","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 (id=23134307) 6%; charging; (no estimate) present: true","provisional":true,
+"characters_per_second":307.2,"training_step_ms":88.74,
+"writing":{"characters":60,"rounds_ms":[195.339,215.864,193.451,194.989,196.229,193.880,194.618,257.972,198.522],"others_percent":[9.00,2.46,6.08],"attempts":1,"full_pace":true,"steady":true},
+"training":{"poems":64,"characters_each":64,"steps_per_round":10,"rounds_ms":[83.507,92.436,92.323,92.150,88.736,88.427,90.493,87.530,84.555],"others_percent":[6.88,7.50,5.71],"attempts":1,"full_pace":false,"steady":false}}
+]

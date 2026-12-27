@@ -19,6 +19,9 @@ cargo run --release --example count      # 不用跑模型,先数清每种计算
 cargo run --release --example limits     # 量出这块芯片的两条上限:算得多快,搬得多快
 cargo run --release --example limits_check -- <模型文件夹>  # 让真的引擎跑一遍,看离上限还有多远
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
+cargo run --release --example assemble   # 拿掉一个零件重新训练、看每个头在看什么、换温度、种错缓存(约一小时)
+cargo run --release --example pace -- 3  # 每集结尾报的两个数:每秒写几个字,训练一步多久
+sh examples/speed.sh 3                   # 重测第 3 集的全部时间,只改写 film/cache.json 和 film/pace.json
 cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
 ```
