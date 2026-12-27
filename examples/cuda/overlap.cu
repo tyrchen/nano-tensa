@@ -126,7 +126,7 @@ template <bool MOVE, bool COMPUTE, bool AHEAD> __global__ void phases(Product p,
 
 struct Energy { double joules, watts, capped; };
 
-// Repeat the work for two seconds. `capped` is how often the driver said that it holds the clock down because of
+// Repeat the work for two seconds and count; then for one more, and ask. `capped` is how often the driver said that it holds the clock down because of
 // the power limit. The library comes with the driver.
 Energy energy(const std::function<void()>& work) {
     static void* library = dlopen("libnvidia-ml.so.1", RTLD_NOW);
@@ -139,15 +139,21 @@ Energy energy(const std::function<void()>& work) {
     if (!ready || joules(device, &before) != NVML_SUCCESS) return {NAN, NAN, NAN};
     auto begin = std::chrono::steady_clock::now();
     auto seconds = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count(); };
-    int times = 0, capped = 0;
-    while (seconds() < 2) {
-        gpu_ms(work), times++;
-        reasons(device, &why), capped += (why & nvmlClocksThrottleReasonSwPowerCap) != 0;
-    }
+    int times = 0, capped = 0, asked = 0;
+    while (seconds() < 2) gpu_ms(work, 10), times += 10;
     double spent = seconds();
     joules(device, &after);
     double all = (after - before) / 1000.0; // it counts in millijoules
-    return {all / times, all / spent, double(capped) / times};
+    // A question to the driver takes longer than a product, so it must not be asked while the energy is counted.
+    for (; seconds() < spent + 1; asked++) {
+        gpu_ms(work, 20);
+        std::atomic<bool> done{false};
+        std::thread busy([&] { while (!done) gpu_ms(work, 5); });
+        reasons(device, &why), capped += (why & nvmlClocksThrottleReasonSwPowerCap) != 0;
+        done = true;
+        busy.join();
+    }
+    return {all / times, all / spent, double(capped) / asked};
 }
 
 struct Variant { std::string name; std::function<void(Product)> run; bool checked, parts; int registers; };
