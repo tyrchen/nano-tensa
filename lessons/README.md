@@ -1,0 +1,37 @@
+# 作业
+
+每一集留一份作业。每份作业都装在同一台引擎上,不另写一个小程序。
+
+```sh
+cargo test --release --example lesson-02                       # 跑第 2 集的测试,没写之前全部失败
+cargo run  --release --example lesson-02                       # 用你写的零件训练 300 步
+cargo test --release --example lesson-02 --features solution   # 换成参考答案,全部通过
+```
+
+先读那一集文件夹里的 `TASK.md`。可以自己写,也可以把它交给 AI。
+
+## 文件怎么放
+
+一份作业只放这一集要写的文件,别的都直接用 `src/` 里的:
+
+| 文件 | 内容 |
+| --- | --- |
+| `TASK.md` | 任务说明:做什么、怎么算做完、小心什么 |
+| `main.rs` | 把引擎拼起来:这一集的文件用文件夹里的,其余的指向 `src/` |
+| `tape.rs`、`train.rs`、`*.metal` | 起点。`>>>` 和 `<<<` 之间是要你写的 |
+| `tests.rs` | 测试,先写好了 |
+| `wrong.json` | 几种常见的错,用来检查测试本身管不管用 |
+
+参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
+
+## 给维护的人
+
+```sh
+python3 lessons/check.py             # 检查全部作业
+python3 lessons/check.py 02          # 只检查第 2 集
+python3 lessons/check.py --record 02 # 引擎的训练变了以后,重新记录标准的损失
+```
+
+它检查四件事:起点除了空着的地方,和 `src/` 一字不差;空着的时候每个测试都失败,而且说得出是哪一处没写;参考答案全部通过;`wrong.json` 里的每一种错都会被指定的测试抓住。改了 `src/` 就要跑一遍。
+
+加一集:建一个文件夹,把要写的文件从 `src/` 抄过来挖空,在 `Cargo.toml` 里加一段 `[[example]]`。要换 GPU 程序,只写那一个 kernel 就行,`kernels.rs` 会按名字替换。

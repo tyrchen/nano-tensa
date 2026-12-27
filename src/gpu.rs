@@ -61,6 +61,15 @@ pub struct Gpu {
     pub tiled: Cell<bool>,
 }
 
+/// A panic can leave an encoder open, and Metal ends the whole program if nobody closes it.
+impl Drop for Gpu {
+    fn drop(&mut self) {
+        if let Some((_, encoder)) = self.open.get_mut().take() {
+            encoder.endEncoding();
+        }
+    }
+}
+
 impl Default for Gpu {
     fn default() -> Gpu {
         Gpu::new()
@@ -69,8 +78,13 @@ impl Default for Gpu {
 
 impl Gpu {
     pub fn new() -> Gpu {
+        Gpu::with_kernels(include_str!("kernels.metal"))
+    }
+
+    /// The lessons put their own kernels in place of some of the engine's.
+    pub fn with_kernels(source: &str) -> Gpu {
         let device = MTLCreateSystemDefaultDevice().expect("this program needs a Metal GPU");
-        let source = NSString::from_str(include_str!("kernels.metal"));
+        let source = NSString::from_str(source);
         let library = device.newLibraryWithSource_options_error(&source, None).expect("kernels");
         let compile = |name: Retained<NSString>| {
             let function = library.newFunctionWithName(&name).unwrap();

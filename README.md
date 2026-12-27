@@ -1,6 +1,6 @@
 # nano-tensa
 
-一台很小但完整的 AI 引擎:既能训练,也能推理。它在 Mac 的 GPU 上从零学写唐诗,全部代码一次就能读完。这是课程《从零写一台 AI 引擎》第一集用的代码。
+一台很小但完整的 AI 引擎:既能训练,也能推理。它在 Mac 的 GPU 上从零学写唐诗,全部代码一次就能读完。这是课程《从零写一台 AI 引擎》用的代码,第 1 集讲的就是它;`e01` 标签是那时的样子。
 
 没有用任何机器学习框架。矩阵乘法、Transformer、反向传播、优化器、KV 缓存都写在这里,依赖只有 Metal 的 Rust 绑定。
 
@@ -18,11 +18,16 @@ cargo run --release --example line       # 猜一条直线、量误差、往回�
 cargo run --release --example count      # 不用跑模型,先数清每种计算要做几次、搬多少字节
 cargo run --release --example limits     # 量出这块芯片的两条上限:算得多快,搬得多快
 cargo run --release --example limits_check -- <模型文件夹>  # 让真的引擎跑一遍,看离上限还有多远
+cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
 cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
 ```
 
 在 M5 Pro(20 核 GPU)上,训练一次用了 4 到 5 分钟。别的机器没有测过。
+
+## 作业
+
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。
 
 ## 从哪里读起
 
