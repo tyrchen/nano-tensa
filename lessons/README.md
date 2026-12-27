@@ -18,7 +18,7 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 | --- | --- |
 | `TASK.md` | 任务说明:做什么、怎么算做完、小心什么 |
 | `main.rs` | 把引擎拼起来:这一集的文件用文件夹里的,其余的指向 `src/` |
-| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`fuse.rs`、`replay.rs`、`mixed.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
+| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`fuse.rs`、`replay.rs`、`mixed.rs`、`small.rs`、`tune.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
 | `tests.rs` | 测试,先写好了 |
 | `wrong.json` | 几种常见的错,用来检查测试本身管不管用 |
 
@@ -56,6 +56,8 @@ python3 lessons/08/run.py --features solution        # 换成参考答案,exampl
 
 第 13 集的起点有两个文件:`mixed.rs` 和 `mixed.metal`,三处空白在内核里。测试不看速度,也不用模型,拿 32 位的写法当答案;`cargo run` 用 FP32、BF16、FP16 各训练同一个小模型 300 步,把检验损失并排打出来。要矩阵单元,也就是 Metal 4。
 
+第 14 集也要和别的程序对:`reference.json` 是 `reference.py` 用 torch 造的一个很小的模型,不用下载什么。`cargo run` 让一个很小的模型背八段文字;后面加上模型文件夹,就教它写藏头诗。
+
 别的集,参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
 
 ## 给维护的人
@@ -70,7 +72,7 @@ python3 lessons/check.py --card 08   # 要英伟达显卡:种下的错,真的显
 
 它检查四件事:起点除了空着的地方,和 `src/` 一字不差;空着的时候每个测试都失败,而且说得出是哪一处没写;参考答案全部通过;`wrong.json` 里的每一种错都会被指定的测试抓住。改了 `src/` 或 `examples/cuda/product.h` 就要跑一遍。
 
-第 5 集的标准答案要重新生成的话,装好 transformers,运行 `python lessons/05/reference.py <模型文件夹>`。
+第 5 集的标准答案要重新生成的话,装好 transformers,运行 `python lessons/05/reference.py <模型文件夹>`;第 14 集的是 `python lessons/14/reference.py`。
 
 第 4 集的 `wrong.json` 里放的是写得不够好的检查。`misses` 是这一处会漏掉的错,`slips` 是四处加起来还会溜走的错,多一个少一个都不行。
 

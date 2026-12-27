@@ -1,0 +1,117 @@
+{
+ "start_files": {
+  "small.rs": "src/small.rs",
+  "tune.rs": "src/tune.rs"
+ },
+ "wrong": [
+  {
+   "name": "the scale is forgotten",
+   "file": "src/small.rs",
+   "right": "    let few = tape.multiply(few, row);\n",
+   "wrong": "",
+   "caught_by": "blank_1_matches_the_pencil"
+  },
+  {
+   "name": "the small part takes the place of the weight",
+   "file": "src/small.rs",
+   "right": "    tape.add(y, wide)",
+   "wrong": "    wide",
+   "caught_by": "blank_1_matches_the_pencil"
+  },
+  {
+   "name": "the scale is used twice",
+   "file": "src/small.rs",
+   "right": "    let few = tape.multiply(few, row);\n",
+   "wrong": "    let few = tape.multiply(few, row);\n    let few = tape.multiply(few, row);\n",
+   "caught_by": "blank_1_matches_the_definition"
+  },
+  {
+   "name": "dB forgets that B was lying down",
+   "file": "src/small.rs",
+   "right": "let db = if flip_b { gpu.matmul(dc, true, &x, false) }",
+   "wrong": "let db = if flip_b { gpu.matmul(&x, true, dc, false) }",
+   "caught_by": "blank_2_matches_the_pencil"
+  },
+  {
+   "name": "dA uses the weight the wrong way round",
+   "file": "src/small.rs",
+   "right": "gpu.matmul(dc, false, &y, !flip_b)",
+   "wrong": "gpu.matmul(dc, false, &y, flip_b)",
+   "caught_by": "blank_2_matches_the_pencil"
+  },
+  {
+   "name": "the gradient of the frozen weight is computed and thrown away",
+   "file": "src/small.rs",
+   "edits": [
+    [
+     "        if b_needs {\n",
+     "        if b_needs || !y.four {\n"
+    ]
+   ],
+   "caught_by": "blank_2_nothing_is_computed_for_nobody"
+  },
+  {
+   "name": "the question is learned too",
+   "file": "src/tune.rs",
+   "right": "            if i + 1 >= *asked {\n",
+   "wrong": "            if i + 1 >= 1 {\n",
+   "caught_by": "blank_3_only_the_answer_counts"
+  },
+  {
+   "name": "the first token of the answer is not learned",
+   "file": "src/tune.rs",
+   "right": "            if i + 1 >= *asked {\n",
+   "wrong": "            if i >= *asked {\n",
+   "caught_by": "blank_3_only_the_answer_counts"
+  },
+  {
+   "name": "a leak goes unnoticed if the answer is another one",
+   "file": "src/tune.rs",
+   "right": "example.tokens[..example.asked].to_vec()",
+   "wrong": "example.tokens.to_vec()",
+   "caught_by": "blank_3_a_question_that_was_taught_is_a_leak"
+  },
+  {
+   "name": "only the last portion counts",
+   "file": "src/tune.rs",
+   "right": "        *sum = more;\n",
+   "wrong": "        *sum = new.clone();\n",
+   "caught_by": "blank_4_portions_add_up"
+  },
+  {
+   "name": "every matrix is cut on its own scale: only the longest counts",
+   "file": "src/tune.rs",
+   "right": "sums.iter().map(squares).sum::<f64>().sqrt()",
+   "wrong": "sums.iter().map(squares).fold(0.0, f64::max).sqrt()",
+   "caught_by": "blank_4_too_long_is_cut"
+  },
+  {
+   "name": "short gradients are made longer",
+   "file": "src/tune.rs",
+   "right": "(LONGEST / length).min(1.0)",
+   "wrong": "(LONGEST / length)",
+   "caught_by": "blank_4_too_long_is_cut"
+  },
+  {
+   "name": "folding forgets the scale",
+   "file": "src/small.rs",
+   "right": "let change = gpu.matmul(&scaled, false, &pair.a, false);",
+   "wrong": "let change = gpu.matmul(&pair.b, false, &pair.a, false);",
+   "caught_by": "blank_5_matches_the_pencil"
+  },
+  {
+   "name": "folding writes over the weight itself",
+   "file": "src/small.rs",
+   "right": "    let new = gpu.empty(weight.shape);\n",
+   "wrong": "    let new = old.clone();\n",
+   "caught_by": "blank_5_matches_the_pencil"
+  },
+  {
+   "name": "the frozen weights are quietly made smaller by weight decay",
+   "file": "src/tune.rs",
+   "right": "            gpu.run(\"adamw\", &[x, grad, mean, square], &params, [x.len(), 1, 1]);\n        }\n",
+   "wrong": "            gpu.run(\"adamw\", &[x, grad, mean, square], &params, [x.len(), 1, 1]);\n        }\n        for weight in &model.weights {\n            let [grad, mean, square] = [0, 1, 2].map(|_| gpu.tensor(&vec![0.0; weight.len()], weight.shape));\n            let params = [rate, 0.1, beta1, beta2, fix1, fix2, scale].map(f32::to_bits);\n            gpu.run(\"adamw\", &[weight, &grad, &mean, &square], &params, [weight.len(), 1, 1]);\n        }\n",
+   "caught_by": "all_learn_and_the_weights_stay_bit_for_bit"
+  }
+ ]
+}
