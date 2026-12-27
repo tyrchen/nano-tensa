@@ -205,7 +205,11 @@ fn answer(mut stream: &TcpStream, words: &Words, door: &Sender<Ask>) -> io::Resu
                 started = true;
             }
             let delta = format!("\"delta\":{{\"role\":\"assistant\",\"content\":{}}}", quoted(&text));
-            write!(stream, "data: {}\n\n", completion("chat.completion.chunk", &delta, finish, "null"))?;
+            write!(
+                stream,
+                "data: {}\n\n",
+                completion(news.id, "chat.completion.chunk", &delta, finish, "null")
+            )?;
             if news.end.is_some() {
                 return stream.write_all(b"data: [DONE]\n\n");
             }
@@ -215,7 +219,7 @@ fn answer(mut stream: &TcpStream, words: &Words, door: &Sender<Ask>) -> io::Resu
             all += &text;
             if news.end.is_some() {
                 let message = format!("\"message\":{{\"role\":\"assistant\",\"content\":{}}}", quoted(&all));
-                let body = completion("chat.completion", &message, finish, &usage);
+                let body = completion(news.id, "chat.completion", &message, finish, &usage);
                 stream.write_all(head(200, "application/json", Some(body.len())).as_bytes())?;
                 return stream.write_all(body.as_bytes());
             }
@@ -277,10 +281,10 @@ fn understand(body: &str, words: &Words) -> Result<(Request, bool), String> {
     Ok((Request { text, room: room as usize, temperature, seed }, json["stream"] == Json::Bool(true)))
 }
 
-fn completion(kind: &str, choice: &str, finish: &str, usage: &str) -> String {
+fn completion(id: u64, kind: &str, choice: &str, finish: &str, usage: &str) -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
     format!(
-        "{{\"id\":\"chatcmpl-{now}\",\"object\":\"{kind}\",\"created\":{now},\"model\":\"nano-tensa\",\"choices\":[{{\"index\":0,{choice},\"finish_reason\":{finish}}}],\"usage\":{usage}}}"
+        "{{\"id\":\"chatcmpl-{id}\",\"object\":\"{kind}\",\"created\":{now},\"model\":\"nano-tensa\",\"choices\":[{{\"index\":0,{choice},\"finish_reason\":{finish}}}],\"usage\":{usage}}}"
     )
 }
 
