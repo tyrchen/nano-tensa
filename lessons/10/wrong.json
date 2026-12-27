@@ -1,0 +1,93 @@
+{
+ "start_files": {
+  "attention.rs": "src/attention.rs",
+  "attention.metal": "src/attention.metal",
+  "attention_blocks.metal": "src/attention_blocks.metal"
+ },
+ "wrong": [
+  {
+   "name": "what was mixed before a larger score does not shrink",
+   "file": "src/attention.metal",
+   "right": "mixed = mixed * shrink + share * value;",
+   "wrong": "mixed = mixed + share * value;",
+   "caught_by": "blank_1_a_larger_score_turns_up"
+  },
+  {
+   "name": "the last score is taken for the largest",
+   "file": "src/attention.metal",
+   "right": "        top = higher;\n",
+   "wrong": "        top = score;\n",
+   "caught_by": "blank_1_the_largest_comes_first"
+  },
+  {
+   "name": "the pieces of the groups are added although their largest scores differ",
+   "file": "src/attention.metal",
+   "right": "mixed += pieces[g * 32 + lane] * shrink;",
+   "wrong": "mixed += pieces[g * 32 + lane];",
+   "caught_by": "blank_1_the_groups_together"
+  },
+  {
+   "name": "the cache moves for every row",
+   "file": "src/attention.rs",
+   "right": "if old.stride() < after * cols {",
+   "wrong": "if old.stride() < usize::MAX {",
+   "caught_by": "blank_2_the_old_rows_stay_where_they_are"
+  },
+  {
+   "name": "the new place has no room for later",
+   "file": "src/attention.rs",
+   "right": "after.next_multiple_of(ROOM)",
+   "wrong": "after",
+   "caught_by": "blank_2_the_old_rows_stay_where_they_are"
+  },
+  {
+   "name": "the old rows are left behind when the cache moves",
+   "file": "src/attention.rs",
+   "right": "        put(old, &all, 0);\n",
+   "wrong": "",
+   "caught_by": "blank_2_moving_when_it_is_full"
+  },
+  {
+   "name": "every question sees one character too many",
+   "file": "src/attention_blocks.metal",
+   "right": "j <= p.start + first + cell[1];",
+   "wrong": "j <= p.start + first + cell[1] + 1;",
+   "caught_by": "blank_3_nobody_sees_the_future"
+  },
+  {
+   "name": "the mask forgets the characters in the cache",
+   "file": "src/attention_blocks.metal",
+   "right": "j <= p.start + first + cell[1];",
+   "wrong": "j <= first + cell[1];",
+   "caught_by": "blank_3_after_a_cache"
+  },
+  {
+   "name": "the gradient of a score forgets dy . y",
+   "file": "src/attention_blocks.metal",
+   "right": "share * (pulls[i] - dot_y[r]) * p.scale",
+   "wrong": "share * pulls[i] * p.scale",
+   "caught_by": "blank_4_back_to_the_questions"
+  },
+  {
+   "name": "a value collects the gradients of the scores, not the shares",
+   "file": "src/attention_blocks.metal",
+   "right": "                scores[i] = share;\n",
+   "wrong": "                scores[i] = pulls[i];\n",
+   "caught_by": "blank_4_two_characters_by_hand"
+  },
+  {
+   "name": "a key hears from the questions before it, not from those after it",
+   "file": "src/attention_blocks.metal",
+   "right": "j < p.chars && j <= r;",
+   "wrong": "j < p.chars && j >= r;",
+   "caught_by": "blank_4_back_to_keys_and_values"
+  },
+  {
+   "name": "a short cache is taken for a short text",
+   "file": "src/attention.rs",
+   "right": "if training && seen <= SHORT",
+   "wrong": "if seen <= SHORT",
+   "caught_by": "blank_5_the_shape_decides"
+  }
+ ]
+}

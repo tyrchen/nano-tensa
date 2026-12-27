@@ -24,6 +24,9 @@ cargo run --release --example gap -- <模型文件夹> 7  # 换上第 7 集的�
 cargo run --release --example gap -- <4 比特文件夹> 9  # 权重压成 4 比特以后,再拆一遍
 cargo run --release --example bits -- <模型文件夹> <标准答案文件夹>  # 权重压掉以后,模型变差多少
 cargo run --release --example decode     # 一边搬一边解开 4 比特的权重:一步一步写快,离上限多远
+cargo run --release --example gap -- <模型文件夹> 10  # 注意力不再写分数表,缓存原地长大,再拆一遍;4 比特的文件夹后面写 9 10
+cargo run --release --example attend     # 注意力一步一步改:写一个字往回看,一整段文章正着算和倒着算
+cargo run --release --example attend -- step <模型文件夹>  # 训练一整步,文章越来越长:多少时间,多少内存
 cargo run --release --example matmul     # 矩阵乘法一步一步改快:每一步快多少,离上限多远,为什么
 cargo run --release --example rulers     # 几把量错的尺子,各错多少;写进 film/rulers.json
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
@@ -63,7 +66,7 @@ cargo run --release chat out/qwen3-four
 
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特。测试都不用下载它。
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特,第 10 集的作业让注意力不再写那张分数表。测试都不用下载它。
 
 ## 从哪里读起
 
@@ -73,6 +76,9 @@ cargo run --release chat out/qwen3-four
 | `src/gpu.rs` | 显存,以及怎样把计算交给 GPU |
 | `src/product.rs` | 哪种形状的矩阵乘法用哪个内核,全在这里决定 |
 | `src/blocks.metal` | 用 GPU 里的矩阵单元做矩阵乘法。要 macOS 26 以上,没有的话引擎用别的内核 |
+| `src/attention.rs` | 注意力走哪条路,缓存怎么原地长大 |
+| `src/attention.metal` | 写一个字时的注意力:一边比、一边混,不写分数 |
+| `src/attention_blocks.metal` | 一整段文章的注意力,正着算和倒着算,一块一块地算。也要 macOS 26 以上 |
 | `src/tape.rs` | 每种运算怎么往前算,又怎么把梯度传回来 |
 | `src/model.rs` | 用这些运算搭出 Transformer |
 | `src/data.rs` | 诗和数字互相转换,分批 |

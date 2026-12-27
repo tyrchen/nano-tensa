@@ -44,3 +44,7 @@ path = "lessons/07/main.rs"
 [[example]]
 name = "lesson-09"
 path = "lessons/09/main.rs"
+
+[[example]]
+name = "lesson-10"
+path = "lessons/10/main.rs"

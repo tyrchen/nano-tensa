@@ -18,7 +18,7 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 | --- | --- |
 | `TASK.md` | 任务说明:做什么、怎么算做完、小心什么 |
 | `main.rs` | 把引擎拼起来:这一集的文件用文件夹里的,其余的指向 `src/` |
-| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
+| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
 | `tests.rs` | 测试,先写好了 |
 | `wrong.json` | 几种常见的错,用来检查测试本身管不管用 |
 
@@ -48,6 +48,8 @@ python3 lessons/08/run.py --features solution        # 换成参考答案,exampl
 
 第 9 集的测试同样不看速度,也不用模型;`cargo run` 后面加上第 5 集下载的模型文件夹,就用你写的代码把它压成 4 比特,再和它聊天。
 
+第 10 集的测试拿 64 位的定义当答案,也不看速度。第 3、4 处要 macOS 26 以上,系统旧就跳过;`cargo run` 量你的写法比写表快多少,后面加上模型文件夹就用它聊天。
+
 别的集,参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
 
 ## 给维护的人
@@ -66,4 +68,4 @@ python3 lessons/check.py --card 08   # 要英伟达显卡:种下的错,真的显
 
 第 4 集的 `wrong.json` 里放的是写得不够好的检查。`misses` 是这一处会漏掉的错,`slips` 是四处加起来还会溜走的错,多一个少一个都不行。
 
-加一集:建一个文件夹,把要写的文件从 `src/` 抄过来挖空,在 `Cargo.toml` 里加一段 `[[example]]`。要换 GPU 程序,只写那一个 kernel 就行,`kernels.rs` 会按名字替换。第 2 到第 6 集的作业用 `Gpu::with_kernels`,矩阵乘法还是那几集的写法。
+加一集:建一个文件夹,把要写的文件从 `src/` 抄过来挖空,在 `Cargo.toml` 里加一段 `[[example]]`。要换 GPU 程序,只写那一个 kernel 就行,`kernels.rs` 会按名字替换。第 2 到第 6 集的作业用 `Gpu::with_kernels`,矩阵乘法和注意力还是那几集的写法。
