@@ -9,7 +9,7 @@ use objc2_metal::*;
 use std::collections::HashMap;
 use std::ptr::NonNull;
 
-const ENGINE: &str = include_str!("../../src/kernels.metal");
+const ENGINE: &str = concat!(include_str!("../../src/kernels.metal"), include_str!("../../src/four.metal"));
 const CHANGED: &str = include_str!("gap.metal");
 pub const CHANGES: [&str; 3] = ["only_read", "known_steps", "four_at_once"];
 

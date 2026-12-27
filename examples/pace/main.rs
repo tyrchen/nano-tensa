@@ -14,6 +14,7 @@
 //! - training: one whole step on one text of 128 tokens.
 //!
 //!   cargo run --release --example pace -- 6 out/qwen3 save
+//!   cargo run --release --example pace -- 9 out/qwen3 out/qwen3-four save    # write with 4 bits, train with FP32
 //!   cargo run --release --example pace -- 3            # show the numbers for episode 3
 //!   cargo run --release --example pace -- 3 save       # and append them to film/pace.json, if they count
 //!   cargo run --release --example pace -- 3 save now   # do not wait for a quiet GPU; mark them provisional
@@ -109,7 +110,8 @@ fn shell(command: &str) -> String {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let episode: u32 = args.first().and_then(|a| a.parse().ok()).expect("which episode? for example: -- 3");
-    let folder = args[1..].iter().find(|a| !["save", "now"].contains(&a.as_str()));
+    let mut folders = args[1..].iter().filter(|a| !["save", "now"].contains(&a.as_str()));
+    let (folder, squeezed) = (folders.next(), folders.next());
     let gpu = Gpu::new();
     let has = |word: &str| args.iter().any(|a| a == word);
     let patience = if has("now") { Duration::ZERO } else { PATIENCE };
@@ -142,14 +144,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (writing, writing_good, writing_json, step, step_good, step_json);
     if let Some(folder) = folder {
         let words = Words::open(&format!("{folder}/tokenizer.json"))?;
-        let model = Model::open(&gpu, folder)?;
+        let model = Model::open(&gpu, squeezed.unwrap_or(folder))?;
+        assert_eq!(model.four(), squeezed.is_some(), "the second folder is one made with `nano-tensa four`");
+        let weight_bytes: usize = model.weights.iter().map(|w| w.bytes()).sum();
         let question = page(&words, &[("user", QUESTION.to_string())], false);
         let poems = std::fs::read_to_string("data/train.txt")?;
         let text = words.encode(&poems.lines().take(8).collect::<Vec<_>>().join("\n"));
         name = "Qwen/Qwen3-0.6B";
-        what_written = format!("\"question_tokens\":{},\"characters\":{CHARACTERS}", question.len());
+        what_written = format!(
+            "\"question_tokens\":{},\"characters\":{CHARACTERS},\"weight_bytes\":{weight_bytes}",
+            question.len()
+        );
         what_trained = format!("\"texts\":1,\"tokens_each\":{TOKENS},\"steps_per_round\":1");
         (writing, writing_good, writing_json) = measure(&mut || write_open(&gpu, &model, &question));
+        // Training needs FP32. Only one of the two models is in memory at a time.
+        let model = if squeezed.is_some() {
+            drop(model);
+            gpu.tidy();
+            Model::open(&gpu, folder)?
+        } else {
+            model
+        };
         let mut optimizer = AdamW::new(&gpu, &model);
         (step, step_good, step_json) = measure(&mut || train_open(&gpu, &model, &mut optimizer, &text));
     } else {

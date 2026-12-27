@@ -10,6 +10,10 @@ pub enum Numbers {
     /// The matrices in 4 bits, in groups of 64 that share a BF16 scale and a BF16 offset, as in the files
     /// of MLX. Everything else, the cache too, is BF16.
     FourBit,
+    /// As in src/four.rs: the matrices in 4 bits, in groups of 32 that share a BF16 scale. Everything else, the
+    /// cache too, is FP32.
+    #[allow(dead_code)] // only examples/gap counts with it
+    Ours,
 }
 
 impl Numbers {
@@ -18,17 +22,22 @@ impl Numbers {
             Numbers::Fp32 => "FP32",
             Numbers::Bf16 => "BF16",
             Numbers::FourBit => "4-bit",
+            Numbers::Ours => "4-bit weights, FP32 for the rest",
         }
     }
 
     /// Bytes of one number that is not in a matrix of weights.
     pub fn width(self) -> usize {
-        if self == Numbers::Fp32 { 4 } else { 2 }
+        if matches!(self, Numbers::Fp32 | Numbers::Ours) { 4 } else { 2 }
     }
 
     /// Bytes of one row of a matrix of weights.
     pub fn row(self, cols: usize) -> usize {
-        if self == Numbers::FourBit { cols / 2 + cols.div_ceil(64) * 4 } else { cols * self.width() }
+        match self {
+            Numbers::FourBit => cols / 2 + cols.div_ceil(64) * 4,
+            Numbers::Ours => cols / 2 + cols / 32 * 2,
+            _ => cols * self.width(),
+        }
     }
 }
 

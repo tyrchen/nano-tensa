@@ -113,6 +113,9 @@ impl Spy {
             ("multiply", 3),
             ("multiply_back", 3),
             ("rotate", 3),
+            ("matmul_four", 3),
+            ("embed_four", 3),
+            ("open_four", 2),
         ];
         let scraps: Vec<_> = (0..4).map(|_| gpu.tensor(&[0.0; 64], [1, 1, 64])).collect();
         // Without Metal 4 the engine has no matrix units, and never sends these.
