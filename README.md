@@ -45,7 +45,7 @@ cargo run --release chat out/qwen3
 
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;测试不用下载它。
 
 ## 从哪里读起
 

@@ -1,0 +1,124 @@
+{
+ "start_files": {
+  "weights.rs": "src/weights.rs",
+  "words.rs": "src/words.rs",
+  "model.rs": "src/model.rs",
+  "rotate.metal": "src/kernels.metal",
+  "chat.rs": "src/chat.rs"
+ },
+ "wrong": [
+  {
+   "name": "the first 8 bytes are not counted when the numbers begin",
+   "file": "src/weights.rs",
+   "right": "start: 8 + length",
+   "wrong": "start: length",
+   "caught_by": "blank_1_reads_the_second_tensor"
+  },
+  {
+   "name": "the two bytes of a number are swapped",
+   "file": "src/weights.rs",
+   "right": "u16::from_le_bytes(half)",
+   "wrong": "u16::from_be_bytes(half)",
+   "caught_by": "blank_1_reads_the_second_tensor"
+  },
+  {
+   "name": "pairs are glued from left to right",
+   "file": "src/words.rs",
+   "right": "= known.min() else",
+   "wrong": "= known.min_by_key(|&(_, i)| i) else",
+   "caught_by": "blank_2_the_earliest_pair_goes_first"
+  },
+  {
+   "name": "the base of the rotation is 10,000",
+   "file": "src/model.rs",
+   "right": "place as f64 / slowest.powf(",
+   "wrong": "place as f64 / 10_000f64.powf(",
+   "caught_by": "blank_3_matches_another_program"
+  },
+  {
+   "name": "neighbouring numbers are taken as a pair",
+   "file": "src/kernels.metal",
+   "edits": [
+    [
+     "uint col = i % p.width, half_width = p.width / 2, j = col % half_width;",
+     "uint col = i % p.width, half_width = p.width / 2, j = col / 2;"
+    ],
+    [
+     "y[i] = col < half_width ? x[j] * cosine - x[j + half_width] * sine\n                            : x[j] * sine + x[j + half_width] * cosine;",
+     "y[i] = col % 2 == 0 ? x[2 * j] * cosine - x[2 * j + 1] * sine\n                        : x[2 * j] * sine + x[2 * j + 1] * cosine;"
+    ]
+   ],
+   "caught_by": "blank_3_matches_another_program"
+  },
+  {
+   "name": "the angles always count from place 0",
+   "file": "src/model.rs",
+   "right": "for place in start..start + chars",
+   "wrong": "for place in 0..chars",
+   "caught_by": "blank_3_matches_another_program"
+  },
+  {
+   "name": "with the cache, every new character stands at place 0",
+   "file": "src/model.rs",
+   "right": "angles(tape.gpu, start, chars",
+   "wrong": "angles(tape.gpu, 0, chars",
+   "caught_by": "blank_4_the_cache_changes_nothing"
+  },
+  {
+   "name": "the square matrices for keys and values are read as if they stood upright",
+   "file": "src/model.rs",
+   "right": "let all = tape.matmul(h, next(), open);",
+   "wrong": "let all = tape.matmul(h, next(), open && heads != key_heads);",
+   "caught_by": "blank_4_matches_plain_loops_with_square_matrices"
+  },
+  {
+   "name": "questions and keys are not normalised",
+   "file": "src/model.rs",
+   "right": "each = norm(tape, each, Some(next()));",
+   "wrong": "next();",
+   "caught_by": "blank_4_matches_plain_loops"
+  },
+  {
+   "name": "questions and keys are not turned",
+   "file": "src/model.rs",
+   "right": "each = tape.rotate(each, turns);",
+   "wrong": "let _ = turns;",
+   "caught_by": "blank_4_matches_plain_loops"
+  },
+  {
+   "name": "the mask does not start over for the next head that shares the keys",
+   "file": "src/model.rs",
+   "right": "powf(-0.5), start, chars)",
+   "wrong": "powf(-0.5), start, heads / key_heads * chars)",
+   "caught_by": "blank_4_matches_plain_loops"
+  },
+  {
+   "name": "relu is used for silu",
+   "file": "src/model.rs",
+   "right": "tape.silu(gate)",
+   "wrong": "tape.relu(gate)",
+   "caught_by": "blank_4_matches_plain_loops"
+  },
+  {
+   "name": "the question is handed over without the chat form",
+   "file": "src/chat.rs",
+   "right": "    let mut page = vec![];\n",
+   "wrong": "    let mut page = vec![];\n    return words.encode(&turns[turns.len() - 1].1);\n",
+   "caught_by": "blank_5_matches_the_template_of_the_model"
+  },
+  {
+   "name": "the name and the text are cut apart",
+   "file": "src/chat.rs",
+   "right": "page.extend(words.encode(&format!(\"{who}\\n{text}\")));",
+   "wrong": "page.extend(words.encode(&format!(\"{who}\\n\")));\n        page.extend(words.encode(text));",
+   "caught_by": "blank_5_matches_the_template_of_the_model"
+  },
+  {
+   "name": "a mark typed by the user becomes a real one",
+   "file": "src/chat.rs",
+   "right": "page.extend(words.encode(&format!(\"{who}\\n{text}\")));",
+   "wrong": "for (i, part) in format!(\"{who}\\n{text}\").split(\"<|im_end|>\").enumerate() {\n            page.extend((i > 0).then_some(end));\n            page.extend(words.encode(part));\n        }",
+   "caught_by": "blank_5_a_typed_mark_stays_text"
+  }
+ ]
+}

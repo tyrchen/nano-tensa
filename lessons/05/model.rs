@@ -1,0 +1,306 @@
+//! The Transformer: characters in, a score for every possible next character out.
+//!
+//! The small model and an open model share one `forward`. They differ in a few parts, and
+//! `Parts` says which ones a model uses.
+
+use crate::data::Rng;
+use crate::gpu::{Gpu, Tensor};
+use crate::json::Json;
+use crate::tape::{Tape, Var};
+use crate::weights::Weights;
+use std::error::Error;
+use std::{fs, io};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Config {
+    pub vocab: usize,
+    pub context: usize,
+    pub dim: usize,
+    pub heads: usize,
+    pub layers: usize,
+    pub parts: Parts,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Parts {
+    /// A learned table of places, and relu.
+    Small,
+    /// Places by rotation, keys and values shared between heads, norms with weights, and a
+    /// gate in the feed-forward step.
+    Qwen3 {
+        /// How many heads have keys and values of their own; the others share them.
+        key_heads: usize,
+        head_width: usize,
+        /// The width of the feed-forward step.
+        wide: usize,
+        /// The slowest rotation takes about this many characters to turn by one radian.
+        slowest: f64,
+    },
+}
+
+/// 64 characters are enough for eight lines of seven, with their punctuation.
+pub const CONFIG: Config =
+    Config { vocab: 4096, context: 64, dim: 256, heads: 4, layers: 4, parts: Parts::Small };
+
+pub struct Model {
+    pub config: Config,
+    /// In the order of `Config::layout`, which is also the order in which `forward` uses them.
+    pub weights: Vec<Tensor>,
+}
+
+/// What each layer remembers of the text so far: its keys and values.
+pub type Cache = Vec<Option<(Tensor, Tensor)>>;
+
+impl Config {
+    /// The name and shape of every weight.
+    pub fn layout(&self) -> Vec<(String, [usize; 3])> {
+        let Config { vocab, context, dim, heads, .. } = *self;
+        let (first, layer, last) = match self.parts {
+            Parts::Small => (
+                vec![("characters", [1, vocab, dim]), ("places", [1, context, dim])],
+                vec![
+                    ("query", [1, dim, dim]),
+                    ("key", [1, dim, dim]),
+                    ("value", [1, dim, dim]),
+                    ("output", [1, dim, dim]),
+                    ("up", [1, dim, 4 * dim]),
+                    ("down", [1, 4 * dim, dim]),
+                ],
+                vec![],
+            ),
+            // The names in the file. These matrices lie on their side: [out, in].
+            Parts::Qwen3 { key_heads, head_width, wide, .. } => (
+                vec![("model.embed_tokens.weight", [1, vocab, dim])],
+                vec![
+                    ("input_layernorm.weight", [1, 1, dim]),
+                    ("self_attn.q_proj.weight", [1, heads * head_width, dim]),
+                    ("self_attn.q_norm.weight", [1, 1, head_width]),
+                    ("self_attn.k_proj.weight", [1, key_heads * head_width, dim]),
+                    ("self_attn.k_norm.weight", [1, 1, head_width]),
+                    ("self_attn.v_proj.weight", [1, key_heads * head_width, dim]),
+                    ("self_attn.o_proj.weight", [1, dim, heads * head_width]),
+                    ("post_attention_layernorm.weight", [1, 1, dim]),
+                    ("mlp.gate_proj.weight", [1, wide, dim]),
+                    ("mlp.up_proj.weight", [1, wide, dim]),
+                    ("mlp.down_proj.weight", [1, dim, wide]),
+                ],
+                vec![("model.norm.weight", [1, 1, dim])],
+            ),
+        };
+        let layers = (0..self.layers).flat_map(|i| {
+            layer.iter().map(move |(name, shape)| (format!("model.layers.{i}.{name}"), *shape))
+        });
+        let named = |(name, shape): (&str, _)| (name.to_string(), shape);
+        first.into_iter().map(named).chain(layers).chain(last.into_iter().map(named)).collect()
+    }
+
+    pub fn parameters(&self) -> usize {
+        self.layout().iter().map(|(_, shape)| shape.iter().product::<usize>()).sum()
+    }
+
+    /// Read the `config.json` of an open model.
+    fn open(path: &str) -> Result<Config, Box<dyn Error>> {
+        let json = Json::parse(&fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)?;
+        let number = |name: &str| json[name].number().ok_or(format!("{path}: no {name}"));
+        let size = |name: &str| number(name).map(|n| n as usize);
+        // Another kind of model would load and then talk nonsense: refuse it here.
+        if json["model_type"].text() != Some("qwen3")
+            || json["tie_word_embeddings"] != Json::Bool(true)
+            || json["rope_scaling"] != Json::Null
+            || json["use_sliding_window"] == Json::Bool(true)
+            || number("rms_norm_eps")? != 1e-6
+        {
+            return Err(format!("{path}: this engine reads only small Qwen3 models").into());
+        }
+        Ok(Config {
+            vocab: size("vocab_size")?,
+            context: size("max_position_embeddings")?,
+            dim: size("hidden_size")?,
+            heads: size("num_attention_heads")?,
+            layers: size("num_hidden_layers")?,
+            parts: Parts::Qwen3 {
+                key_heads: size("num_key_value_heads")?,
+                head_width: size("head_dim")?,
+                wide: size("intermediate_size")?,
+                slowest: number("rope_theta")?,
+            },
+        })
+    }
+}
+
+impl Model {
+    /// Weights start as small random numbers.
+    pub fn new(gpu: &Gpu, config: Config, seed: u64) -> Model {
+        let mut rng = Rng(seed);
+        let mut random = |shape: [usize; 3]| {
+            let data: Vec<f32> = (0..shape.iter().product()).map(|_| 0.02 * rng.normal()).collect();
+            gpu.tensor(&data, shape)
+        };
+        Model { config, weights: config.layout().into_iter().map(|(_, shape)| random(shape)).collect() }
+    }
+
+    /// Load an open model from its folder, one weight at a time.
+    pub fn open(gpu: &Gpu, folder: &str) -> Result<Model, Box<dyn Error>> {
+        let config = Config::open(&format!("{folder}/config.json"))?;
+        let file = Weights::open(&format!("{folder}/model.safetensors"))?;
+        let mut weights = vec![];
+        for (name, shape) in config.layout() {
+            // The file writes a row of numbers as [n], we write it as [1, 1, n].
+            let found = file.shape(&name);
+            if ![&shape[1..], &shape[2..]].contains(&&found[..]) || found.is_empty() {
+                return Err(format!("{name}: expected {shape:?}, found {found:?}").into());
+            }
+            weights.push(gpu.tensor(&file.read(&name)?, shape));
+        }
+        Ok(Model { config, weights })
+    }
+
+    /// Read `batch` texts of equal length and score the next character at every place.
+    /// The weights become the first values on the tape, so weight i is Var i.
+    ///
+    /// With a cache, `tokens` are only the new characters; the cache holds the rest.
+    pub fn forward(
+        &self,
+        tape: &mut Tape,
+        tokens: &Tensor,
+        batch: usize,
+        mut cache: Option<&mut Cache>,
+    ) -> Var {
+        let Config { dim, heads, .. } = self.config;
+        let (open, key_heads, head_width) = match self.config.parts {
+            Parts::Small => (false, heads, dim / heads),
+            Parts::Qwen3 { key_heads, head_width, .. } => (true, key_heads, head_width),
+        };
+        for weight in &self.weights {
+            tape.input("weight", weight);
+        }
+        // Every weight is used once, in the order of the layout; the first one twice.
+        let mut weights = 0..self.weights.len();
+        let mut next = || weights.next().expect("a weight for every step");
+        let start = cache.iter().find_map(|c| c.first()?.as_ref()).map_or(0, |(keys, _)| keys.shape[1]);
+        let chars = tokens.len() / batch;
+
+        // Every character becomes a row of numbers: what it is, plus where it stands. An
+        // open model adds the place later, by turning the questions and the keys.
+        let table = next();
+        let mut x;
+        let mut turns = None;
+        if let Parts::Qwen3 { slowest, .. } = self.config.parts {
+            x = tape.embed(table, tokens);
+            turns = Some(angles(tape.gpu, start, chars, head_width, slowest));
+        } else {
+            let places: Vec<u32> = (0..tokens.len()).map(|i| (start + i % chars) as u32).collect();
+            let places = tape.gpu.ids(&places);
+            let what = tape.embed(table, tokens);
+            let place = tape.embed(next(), &places);
+            x = tape.add(what, place);
+        }
+
+        for layer in 0..self.config.layers {
+            // Attention: each character asks a question, and the answers it finds in
+            // earlier characters are mixed in proportion to how well they match.
+            let h = norm(tape, x, open.then(&mut next));
+            let [mut q, mut k, mut v] =
+                [(heads, true), (key_heads, true), (key_heads, false)].map(|(heads, asks)| {
+                    // >>> 第 4 处(一):h 乘以这一份权重。公开模型的矩阵是躺着放的,这时 open 为真
+                    let all: Var = todo!("第 4 处(一):乘以 query、key、value 的权重");
+                    // <<<
+                    let mut each = tape.split_heads(all, batch, heads);
+                    if let (Some(turns), true) = (&turns, asks) {
+                        // >>> 第 4 处(二):q 和 k 先归一化,再按位置转。next() 交出的就是归一化的权重
+                        todo!("第 4 处(二):q 和 k 的归一化和旋转");
+                        // <<<
+                    }
+                    each
+                });
+            if let Some(cache) = &mut cache {
+                if let Some((keys, values)) = &cache[layer] {
+                    k = tape.append(keys, k);
+                    v = tape.append(values, v);
+                }
+                cache[layer] = Some((tape.value(k), tape.value(v)));
+            }
+            if key_heads < heads {
+                // >>> 第 4 处(三):共用一份 k、v 的几个头挨在一起,把它们的 q 当成一个更高的矩阵
+                todo!("第 4 处(三):几个头共用一份 k 和 v");
+                // <<<
+            }
+            let scores = tape.matmul(q, k, true);
+            let shares = tape.softmax(scores, (head_width as f32).powf(-0.5), start, chars);
+            let mut mixed = tape.matmul(shares, v, false);
+            if key_heads < heads {
+                // >>> 第 4 处(四):算完再拆回一个头一个矩阵
+                todo!("第 4 处(四):把高矩阵拆回一个个头");
+                // <<<
+            }
+            let mixed = tape.merge_heads(mixed, heads);
+            let mixed = tape.matmul(mixed, next(), open);
+            x = tape.add(x, mixed);
+
+            // Feed-forward: each character thinks for itself.
+            let h = norm(tape, x, open.then(&mut next));
+            let h = if open {
+                // >>> 第 4 处(五):带门的前馈。权重的顺序是 gate、up,矩阵都是躺着放的
+                todo!("第 4 处(五):带门的前馈")
+                // <<<
+            } else {
+                let up = tape.matmul(h, next(), false);
+                tape.relu(up)
+            };
+            let h = tape.matmul(h, next(), open);
+            x = tape.add(x, h);
+        }
+
+        // Compare the result with every character in the table.
+        let x = norm(tape, x, open.then(&mut next));
+        tape.matmul(x, table, true)
+    }
+
+    /// The file is five sizes, then every weight, all little-endian.
+    pub fn save(&self, gpu: &Gpu, path: &str) -> io::Result<()> {
+        let Config { vocab, context, dim, heads, layers, parts } = self.config;
+        assert_eq!(parts, Parts::Small, "this file format is only for the small model");
+        let mut bytes: Vec<u8> = vec![];
+        for n in [vocab, context, dim, heads, layers] {
+            bytes.extend((n as u32).to_le_bytes());
+        }
+        for weight in &self.weights {
+            bytes.extend(gpu.read(weight).iter().flat_map(|x| x.to_le_bytes()));
+        }
+        fs::write(path, bytes)
+    }
+
+    pub fn load(gpu: &Gpu, path: &str) -> io::Result<Model> {
+        let bytes = fs::read(path)?;
+        let (words, _) = bytes.as_chunks::<4>();
+        let bad = || io::Error::new(io::ErrorKind::InvalidData, "not a nano-tensa model");
+        let (sizes, mut rest) = words.split_at_checked(5).ok_or_else(bad)?;
+        let [vocab, context, dim, heads, layers] =
+            [0, 1, 2, 3, 4].map(|i| u32::from_le_bytes(sizes[i]) as usize);
+        let config = Config { vocab, context, dim, heads, layers, parts: Parts::Small };
+        let mut weights = vec![];
+        for (_, shape) in config.layout() {
+            let (data, tail) = rest.split_at_checked(shape.iter().product()).ok_or_else(bad)?;
+            let data: Vec<f32> = data.iter().map(|&b| f32::from_le_bytes(b)).collect();
+            weights.push(gpu.tensor(&data, shape));
+            rest = tail;
+        }
+        if rest.is_empty() { Ok(Model { config, weights }) } else { Err(bad()) }
+    }
+}
+
+/// Bring every row to the same length; an open model then scales each column by a weight.
+fn norm(tape: &mut Tape, x: Var, weight: Option<Var>) -> Var {
+    let even = tape.rmsnorm(x);
+    weight.map_or(even, |weight| tape.multiply(even, weight))
+}
+
+/// For every place in the text, the cosines and then the sines of `width / 2` angles. The
+/// first angle grows by one radian per character, the last ones hardly move.
+pub fn angles(gpu: &Gpu, start: usize, chars: usize, width: usize, slowest: f64) -> Tensor {
+    let mut table = vec![];
+    // >>> 第 3 处(上):每个位置一行,先放 width / 2 个余弦,再放 width / 2 个正弦
+    todo!("第 3 处(上):每个位置要转的角度");
+    // <<<
+    gpu.tensor(&table, [1, chars, width])
+}
