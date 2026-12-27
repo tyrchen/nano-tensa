@@ -28,7 +28,8 @@ cargo run --release --example assemble   # 拿掉一个零件重新训练、看�
 cargo run --release --example pace -- 3  # 每集结尾报的两个数:每秒写几个字,训练一步多久
 cargo run --release --example pace -- 6 out/qwen3  # 同样两个数,换成公开模型
 sh examples/speed.sh 3                   # 重测第 3 集的全部时间,只改写 film/cache.json 和 film/pace.json
-python3 examples/cuda/run.py             # 在英伟达显卡上:六组实验,从两条上限到 CUDA Graph
+python3 examples/cuda/run.py             # 在英伟达显卡上:八组实验,从两条上限到 CUDA Graph
+python3 lessons/08/run.py --features solution  # 在英伟达显卡上:矩阵乘法的梯子,和你这块卡的上限比
 cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
 ```
@@ -52,7 +53,7 @@ cargo run --release chat out/qwen3
 
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快。测试都不用下载它。
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做。测试都不用下载它。
 
 ## 从哪里读起
 

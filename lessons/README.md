@@ -30,6 +30,22 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 
 第 7 集的测试也不看速度,用的多半是小整数,要求一位不差。其中三个测试要 macOS 26 以上,系统旧就跳过。
 
+第 8 集写的是 CUDA C++,不走 cargo,走自己的 `run.py`:
+
+```sh
+python3 lessons/08/run.py test                       # 测试,在 CPU 上跑,不用显卡
+python3 lessons/08/run.py                            # 有英伟达显卡的话,再在显卡上核对,量你的梯子
+python3 lessons/08/run.py --features solution        # 换成参考答案,examples/cuda/product.h
+```
+
+| 文件 | 内容 |
+| --- | --- |
+| `product.h` | 起点,五处空着 |
+| `stand_in.h` | 假的显卡:在 CPU 上一个线程一个线程地跑,等的时候才换人 |
+| `tests.cpp` | 测试 |
+| `ladder.cu` | 在真的显卡上核对,再量梯子 |
+| `run.py` | 编译,运行 |
+
 别的集,参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
 
 ## 给维护的人
@@ -39,9 +55,10 @@ python3 lessons/check.py             # 检查全部作业
 python3 lessons/check.py 02          # 只检查第 2 集
 python3 lessons/check.py --record 02 # 引擎的训练变了以后,重新记录标准的损失
 python3 lessons/check.py --show 04   # 第 4 集:空着、检查太弱、答案,三种情况各打印一遍
+python3 lessons/check.py --card 08   # 要英伟达显卡:种下的错,真的显卡能发现几个
 ```
 
-它检查四件事:起点除了空着的地方,和 `src/` 一字不差;空着的时候每个测试都失败,而且说得出是哪一处没写;参考答案全部通过;`wrong.json` 里的每一种错都会被指定的测试抓住。改了 `src/` 就要跑一遍。
+它检查四件事:起点除了空着的地方,和 `src/` 一字不差;空着的时候每个测试都失败,而且说得出是哪一处没写;参考答案全部通过;`wrong.json` 里的每一种错都会被指定的测试抓住。改了 `src/` 或 `examples/cuda/product.h` 就要跑一遍。
 
 第 5 集的标准答案要重新生成的话,装好 transformers,运行 `python lessons/05/reference.py <模型文件夹>`。
 
