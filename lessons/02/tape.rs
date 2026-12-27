@@ -1,0 +1,187 @@
+//! The tape. Every operation computes its result and writes down how to undo itself:
+//! given the gradient of its output, what are the gradients of its inputs?
+//! Training plays the tape forward, then backward.
+
+use crate::gpu::{Gpu, Tensor};
+
+/// A value on the tape, named by its position.
+pub type Var = usize;
+type Backward = Box<dyn Fn(&Gpu, &Tensor) -> Vec<(Var, Tensor)>>;
+
+pub struct Node {
+    pub name: &'static str,
+    pub value: Tensor,
+    pub grad: Option<Tensor>,
+    backward: Option<Backward>,
+}
+
+pub struct Tape<'a> {
+    pub gpu: &'a Gpu,
+    pub nodes: Vec<Node>,
+}
+
+impl<'a> Tape<'a> {
+    pub fn new(gpu: &'a Gpu) -> Tape<'a> {
+        Tape { gpu, nodes: vec![] }
+    }
+
+    pub fn value(&self, x: Var) -> Tensor {
+        self.nodes[x].value.clone()
+    }
+
+    fn push(&mut self, name: &'static str, value: Tensor, backward: Option<Backward>) -> Var {
+        self.nodes.push(Node { name, value, grad: None, backward });
+        self.nodes.len() - 1
+    }
+
+    /// A value that comes from outside, such as a weight.
+    pub fn input(&mut self, name: &'static str, value: &Tensor) -> Var {
+        self.push(name, value.clone(), None)
+    }
+
+    /// Walk the tape from the end to the start, handing gradients back.
+    pub fn backward(&mut self, from: Var, seed: Tensor) {
+        self.nodes[from].grad = Some(seed);
+        for i in (0..=from).rev() {
+            let node = &self.nodes[i];
+            let (Some(grad), Some(backward)) = (&node.grad, &node.backward) else { continue };
+            for (input, new) in backward(self.gpu, grad) {
+                // >>> 第 1 处:把这份梯度交给它的主人。注意它可能已经收到过一份
+                todo!("第 1 处:梯度累加");
+                // <<<
+            }
+        }
+    }
+
+    /// C = A x B, or A x Bᵀ.  Back: dA = dC x Bᵀ and dB = Aᵀ x dC.
+    pub fn matmul(&mut self, a: Var, b: Var, flip_b: bool) -> Var {
+        let (x, y) = (self.value(a), self.value(b));
+        let c = self.gpu.matmul(&x, false, &y, flip_b);
+        let backward = move |gpu: &Gpu, dc: &Tensor| {
+            // >>> 第 2 处:由 dC 算出 dA 和 dB。flip_b 为真时,前向算的是 A x Bᵀ
+            let (da, db): (Tensor, Tensor) = todo!("第 2 处:矩阵乘法倒着算");
+            // <<<
+            vec![(a, da), (b, db)]
+        };
+        self.push("matmul", c, Some(Box::new(backward)))
+    }
+
+    /// y = a + b.  Back: both receive the gradient unchanged.
+    pub fn add(&mut self, a: Var, b: Var) -> Var {
+        let y = add(self.gpu, &self.value(a), &self.value(b));
+        self.push("add", y, Some(Box::new(move |_, dy| vec![(a, dy.clone()), (b, dy.clone())])))
+    }
+
+    /// Negative numbers become 0.  Back: the gradient passes only where x was positive.
+    pub fn relu(&mut self, a: Var) -> Var {
+        let x = self.value(a);
+        let y = self.gpu.empty(x.shape);
+        self.gpu.run("relu", &[&x, &y], &[], [x.len(), 1, 1]);
+        let backward = move |gpu: &Gpu, dy: &Tensor| {
+            let dx = gpu.empty(x.shape);
+            gpu.run("relu_back", &[&x, dy, &dx], &[], [x.len(), 1, 1]);
+            vec![(a, dx)]
+        };
+        self.push("relu", y, Some(Box::new(backward)))
+    }
+
+    /// Bring every row to the same length.
+    pub fn rmsnorm(&mut self, a: Var) -> Var {
+        let x = self.value(a);
+        let y = self.gpu.empty(x.shape);
+        let [batch, rows, cols] = x.shape;
+        self.gpu.run("rmsnorm", &[&x, &y], &[cols as u32], [batch * rows, 1, 1]);
+        let backward = move |gpu: &Gpu, dy: &Tensor| {
+            let dx = gpu.empty(x.shape);
+            gpu.run("rmsnorm_back", &[&x, dy, &dx], &[cols as u32], [batch * rows, 1, 1]);
+            vec![(a, dx)]
+        };
+        self.push("rmsnorm", y, Some(Box::new(backward)))
+    }
+
+    /// Scores to shares, one row at a time. Row 0 is character number `start` of the
+    /// text, and no row may look at a later character.
+    pub fn softmax(&mut self, a: Var, scale: f32, start: usize) -> Var {
+        let x = self.value(a);
+        let y = self.gpu.empty(x.shape);
+        let [batch, rows, cols] = x.shape;
+        let params = [rows as u32, cols as u32, start as u32, scale.to_bits()];
+        self.gpu.run("softmax", &[&x, &y], &params, [batch * rows, 1, 1]);
+        let shares = y.clone();
+        let backward = move |gpu: &Gpu, dy: &Tensor| {
+            let dx = gpu.empty(shares.shape);
+            gpu.run("softmax_back", &[&shares, dy, &dx], &params, [batch * rows, 1, 1]);
+            vec![(a, dx)]
+        };
+        self.push("softmax", y, Some(Box::new(backward)))
+    }
+
+    /// One row of the table per id.  Back: each table row adds up the places it was used.
+    pub fn embed(&mut self, table: Var, ids: &Tensor) -> Var {
+        let (t, ids) = (self.value(table), ids.clone());
+        let [_, rows, cols] = t.shape;
+        let y = self.gpu.empty([1, ids.len(), cols]);
+        self.gpu.run("embed", &[&t, &ids, &y], &[cols as u32], [cols, ids.len(), 1]);
+        let backward = move |gpu: &Gpu, dy: &Tensor| {
+            let dt = gpu.empty(t.shape);
+            let params = [ids.len() as u32, cols as u32];
+            gpu.run("embed_back", &[&ids, dy, &dt], &params, [cols, rows, 1]);
+            vec![(table, dt)]
+        };
+        self.push("embed", y, Some(Box::new(backward)))
+    }
+
+    /// [1, batch * chars, dim] to [batch * heads, chars, dim / heads].
+    pub fn split_heads(&mut self, a: Var, batch: usize, heads: usize) -> Var {
+        let [_, rows, dim] = self.value(a).shape;
+        let shape = [batch * heads, rows / batch, dim / heads];
+        self.swap_axes("split_heads", a, [rows / batch, heads, dim / heads], shape)
+    }
+
+    /// The way back: [batch * heads, chars, width] to [1, batch * chars, heads * width].
+    pub fn merge_heads(&mut self, a: Var, heads: usize) -> Var {
+        let [stack, chars, width] = self.value(a).shape;
+        let shape = [1, stack / heads * chars, heads * width];
+        self.swap_axes("merge_heads", a, [heads, chars, width], shape)
+    }
+
+    fn swap_axes(&mut self, name: &'static str, a: Var, [m, n, width]: [usize; 3], shape: [usize; 3]) -> Var {
+        let swap = move |gpu: &Gpu, x: &Tensor, m: usize, n: usize, shape| {
+            let y = gpu.empty(shape);
+            gpu.run("swap_axes", &[x, &y], &[m as u32, n as u32, width as u32, 0], [x.len(), 1, 1]);
+            y
+        };
+        let x = self.value(a);
+        let y = swap(self.gpu, &x, m, n, shape);
+        let backward = move |gpu: &Gpu, dy: &Tensor| vec![(a, swap(gpu, dy, n, m, x.shape))];
+        self.push(name, y, Some(Box::new(backward)))
+    }
+
+    /// The rows of `old`, then the rows of `a`. Only writing uses it, so it has no way back.
+    pub fn append(&mut self, old: &Tensor, a: Var) -> Var {
+        let x = self.value(a);
+        let ([stack, before, cols], new) = (old.shape, x.shape[1]);
+        let y = self.gpu.empty([stack, before + new, cols]);
+        let params = [before as u32, new as u32, cols as u32, 0];
+        self.gpu.run("stack_rows", &[old, &x, &y], &params, [cols, before + new, stack]);
+        self.push("append", y, None)
+    }
+
+    /// The loss of every row.  Back: probability minus the right answer. This is the end
+    /// of the tape: the gradient is that of the sum of all rows, and AdamW divides it by
+    /// their number.
+    pub fn cross_entropy(&mut self, a: Var, targets: &Tensor) -> Var {
+        let x = self.value(a);
+        let [_, rows, cols] = x.shape;
+        let (loss, dx) = (self.gpu.empty([1, rows, 1]), self.gpu.empty(x.shape));
+        self.gpu.run("cross_entropy", &[&x, targets, &loss, &dx], &[cols as u32], [rows, 1, 1]);
+        self.push("cross_entropy", loss, Some(Box::new(move |_, _| vec![(a, dx.clone())])))
+    }
+}
+
+fn add(gpu: &Gpu, a: &Tensor, b: &Tensor) -> Tensor {
+    assert_eq!(a.shape, b.shape);
+    let y = gpu.empty(a.shape);
+    gpu.run("add", &[a, b, &y], &[], [a.len(), 1, 1]);
+    y
+}

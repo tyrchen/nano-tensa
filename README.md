@@ -16,11 +16,16 @@ cargo run --release bench                # 测矩阵乘法的速度
 cargo run --release --example teach      # 让它单独练一首《静夜思》,看它几步背会
 cargo run --release --example line       # 猜一条直线、量误差、往回推:让程序自己越猜越准
 cargo run --release --example count      # 不用跑模型,先数清每种计算要做几次、搬多少字节
+cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
 cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
 ```
 
 在 M5 Pro(20 核 GPU)上,训练一次用了 4 到 5 分钟。别的机器没有测过。
+
+## 作业
+
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。
 
 ## 从哪里读起
 
