@@ -61,7 +61,7 @@ fn write_once(gpu: &Gpu, model: &Model, opening: &[u32]) -> f64 {
     for _ in 0..CHARACTERS {
         let mut tape = Tape::new(gpu);
         let scores = model.forward(&mut tape, &gpu.ids(&new), 1, Some(&mut cache));
-        let scores = gpu.read(&tape.value(scores));
+        let scores = gpu.read(&tape.finish(scores));
         new = vec![sample(&scores[scores.len() - model.config.vocab..], TEMPERATURE, &mut rng)];
     }
     clock.elapsed().as_secs_f64()
@@ -71,7 +71,7 @@ fn write_once(gpu: &Gpu, model: &Model, opening: &[u32]) -> f64 {
 fn train_once(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, poems: &[&Vec<u32>]) -> f64 {
     let clock = Instant::now();
     for _ in 0..STEPS {
-        let mut tape = Tape::new(gpu);
+        let mut tape = Tape::forgetful(gpu);
         let (loss, counted) = forward_loss(&mut tape, model, poems);
         let seed = tape.value(loss);
         tape.backward(loss, seed);
@@ -92,9 +92,10 @@ fn write_open(gpu: &Gpu, model: &Model, question: &[u32]) -> f64 {
 /// Seconds for one training step on one text.
 fn train_open(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, text: &[u32]) -> f64 {
     let clock = Instant::now();
-    let mut tape = Tape::new(gpu);
-    let scores = model.forward(&mut tape, &gpu.ids(&text[..TOKENS]), 1, None);
-    let loss = tape.cross_entropy(scores, &gpu.ids(&text[1..=TOKENS]));
+    let mut tape = Tape::forgetful(gpu);
+    let (tokens, targets) = (gpu.ids(&text[..TOKENS]), gpu.ids(&text[1..=TOKENS]));
+    let scores = model.forward(&mut tape, &tokens, 1, None);
+    let loss = tape.cross_entropy(scores, &targets);
     let seed = tape.value(loss);
     tape.backward(loss, seed);
     optimizer.step(&tape, model, 1e-5, TOKENS);

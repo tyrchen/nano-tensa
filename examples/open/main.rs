@@ -5,13 +5,15 @@
 //! cargo run --release --example open -- <model folder> <answers folder> step   the way back
 //!
 //! With `stream` at the end, attention never writes a table of scores, however short the text, and the results go
-//! to film/open-10.json and film/open_step-10.json.
+//! to film/open-10.json and film/open_step-10.json. With `fuse` instead, small steps are fused as well, and the results
+//! go to film/open-11.json and film/open_step-11.json. Without it nothing is fused, as before episode 11.
 
 mod step;
 
 use nano_tensa::attention::Attention;
 use nano_tensa::chat::{Turn, page};
 use nano_tensa::data::Rng;
+use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
 use nano_tensa::model::Model;
@@ -41,13 +43,15 @@ fn best(scores: &[f32]) -> u32 {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let fuse = args.pop_if(|word| word == "fuse").is_some();
     let stream = args.pop_if(|word| word == "stream").is_some();
     let (folder, answers) = match &args[..] {
         [folder, answers] => (folder, answers),
-        [folder, answers, word] if word == "step" => return step::step(folder, answers, stream),
+        [folder, answers, word] if word == "step" => return step::step(folder, answers, stream, fuse),
         _ => return Err("which model, and which answers?".into()),
     };
     let gpu = Gpu::new();
+    gpu.fuse.set(if fuse { Fuse::Best } else { Fuse::Off });
     if stream {
         gpu.attention.set(Attention::Stream);
     }
@@ -143,7 +147,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         ));
     }
     fs::write(
-        if stream { "film/open-10.json" } else { "film/open.json" },
+        match (fuse, stream) {
+            (true, _) => "film/open-11.json",
+            (_, true) => "film/open-10.json",
+            _ => "film/open.json",
+        },
         format!("[\n{}\n]\n", rows.join(",\n")),
     )?;
     Ok(())

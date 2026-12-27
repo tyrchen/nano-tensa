@@ -42,6 +42,11 @@ fn memory(object: &AnyObject) -> &ProtocolObject<dyn MTLBuffer> {
     unsafe { &*std::ptr::from_ref(object).cast() }
 }
 
+fn pipeline(object: &AnyObject) -> &ProtocolObject<dyn MTLComputePipelineState> {
+    // And this from setComputePipelineState.
+    unsafe { &*std::ptr::from_ref(object).cast() }
+}
+
 /// The numbers a command has written, while the GPU is not at work.
 pub fn result(seen: &Seen) -> Vec<f32> {
     let buffer = memory(seen.held.last().expect("held"));
@@ -50,12 +55,9 @@ pub fn result(seen: &Seen) -> Vec<f32> {
 }
 
 impl Replay {
-    pub fn new(chip: &Chip, commands: &[Seen]) -> Replay {
+    pub fn new(chip: &Chip) -> Replay {
         let source = format!("{ENGINE}\n{CHANGED}");
-        let mut kernels = HashMap::new();
-        for name in commands.iter().map(|seen| seen.kernel).chain(CHANGES) {
-            kernels.entry(name).or_insert_with(|| chip.kernel(&source, name, &[]).unwrap());
-        }
+        let kernels = CHANGES.map(|name| (name, chip.kernel(&source, name, &[]).unwrap())).into();
         Replay { queue: chip.device.newCommandQueue().unwrap(), kernels }
     }
 
@@ -64,7 +66,10 @@ impl Replay {
         let buffer = self.queue.commandBuffer().unwrap();
         let encoder = buffer.computeCommandEncoder().unwrap();
         for Send { seen, kernel, grid, group } in commands {
-            encoder.setComputePipelineState(&self.kernels[kernel]);
+            // The engine's own kernel, unless another one is to take its place.
+            let own = seen.kernel_held.as_ref().expect("held");
+            let changed = self.kernels.get(kernel).map(|kernel| &**kernel);
+            encoder.setComputePipelineState(changed.unwrap_or(pipeline(own)));
             unsafe {
                 for (i, held) in seen.held.iter().enumerate() {
                     encoder.setBuffer_offset_atIndex(Some(memory(held)), 0, i);
@@ -74,11 +79,8 @@ impl Replay {
                     encoder.setBytes_length_atIndex(bytes, 4 * seen.params.len(), seen.held.len());
                 }
             }
-            if *kernel == "attend_row" {
-                // The spy does not see the memory that threads share; src/attention.rs asks for this much.
-                for (i, bytes) in [group[0] * 16, group[0] / 4].into_iter().enumerate() {
-                    unsafe { encoder.setThreadgroupMemoryLength_atIndex(bytes, i) };
-                }
+            for (i, bytes) in seen.shared.iter().enumerate() {
+                unsafe { encoder.setThreadgroupMemoryLength_atIndex(*bytes, i) };
             }
             let size = |[width, height, depth]: [usize; 3]| MTLSize { width, height, depth };
             encoder.dispatchThreads_threadsPerThreadgroup(size(*grid), size(*group));

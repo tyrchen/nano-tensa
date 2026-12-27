@@ -3,6 +3,7 @@
 
 use nano_tensa::attention::Attention;
 use nano_tensa::data::PADDING;
+use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
 use nano_tensa::model::Model;
@@ -13,7 +14,7 @@ use std::error::Error;
 use std::fs;
 use std::time::Instant;
 
-pub fn step(folder: &str, answers: &str, stream: bool) -> Result<(), Box<dyn Error>> {
+pub fn step(folder: &str, answers: &str, stream: bool, fuse: bool) -> Result<(), Box<dyn Error>> {
     let json = Json::parse(&fs::read_to_string(format!("{answers}/step.json"))?)?;
     let numbers = |field: &str| json[field].list().iter().filter_map(Json::number).collect::<Vec<f64>>();
     let ids = |field: &str| numbers(field).into_iter().map(|n| n as u32).collect::<Vec<u32>>();
@@ -25,6 +26,7 @@ pub fn step(folder: &str, answers: &str, stream: bool) -> Result<(), Box<dyn Err
     targets[..ask.len() - 1].fill(PADDING);
 
     let gpu = Gpu::new();
+    gpu.fuse.set(if fuse { Fuse::Best } else { Fuse::Off });
     if stream {
         gpu.attention.set(Attention::Stream);
     }
@@ -40,9 +42,10 @@ pub fn step(folder: &str, answers: &str, stream: bool) -> Result<(), Box<dyn Err
     let mut gradients = String::new();
     for (step, expected) in expected.iter().enumerate() {
         let clock = Instant::now();
-        let mut tape = Tape::new(&gpu);
-        let scores = model.forward(&mut tape, &gpu.ids(tokens), 1, None);
-        let loss = tape.cross_entropy(scores, &gpu.ids(&targets));
+        let mut tape = if fuse { Tape::forgetful(&gpu) } else { Tape::new(&gpu) };
+        let (tokens, targets) = (gpu.ids(tokens), gpu.ids(&targets));
+        let scores = model.forward(&mut tape, &tokens, 1, None);
+        let loss = tape.cross_entropy(scores, &targets);
         let seed = tape.value(loss);
         tape.backward(loss, seed);
         let average = total(&gpu, &tape.value(loss)) / answer.len() as f64;
@@ -87,6 +90,11 @@ pub fn step(folder: &str, answers: &str, stream: bool) -> Result<(), Box<dyn Err
         gpu.memory(),
         steps.join(",\n")
     );
-    fs::write(if stream { "film/open_step-10.json" } else { "film/open_step.json" }, json)?;
+    let path = match (fuse, stream) {
+        (true, _) => "film/open_step-11.json",
+        (_, true) => "film/open_step-10.json",
+        _ => "film/open_step.json",
+    };
+    fs::write(path, json)?;
     Ok(())
 }

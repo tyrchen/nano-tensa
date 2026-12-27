@@ -7,12 +7,14 @@
 //!   cargo run --release --example gap -- <4-bit folder> 9      # and after episode 9, see src/four.rs
 //!   cargo run --release --example gap -- <model folder> 10     # attention without the table, see src/attention.rs
 //!   cargo run --release --example gap -- <4-bit folder> 9 10   # the same with weights in 4 bits
+//!   cargo run --release --example gap -- <model folder> 11     # small steps in one kernel; 9 11 with 4 bits
 //!
 //! Episode 6 measured the engine with its first kernels, and that is what runs without the 7: film/gap.json
 //! stays reproducible. With it the engine chooses its best kernels, parts 4 and 5 are left out, and the
 //! result goes to film/gap-07.json. With 9 the same is done with weights in 4 bits: film/gap-09.json. With 10
 //! attention no longer writes its table and the cache grows in place: film/gap-10.json and film/gap-10-four.json.
-//! There every length is also measured the old way, in the same run.
+//! There every length is also measured the old way, in the same run. With 11 small steps are fused, see src/fuse.rs:
+//! film/gap-11.json and film/gap-11-four.json.
 //!
 //! Needs film/count.json made with measured limits. The model takes 2.4 GB. Writes film/gap.json.
 //!
@@ -47,6 +49,7 @@ use idle::{Note, Quiet};
 use model::{Shape, Work};
 use nano_tensa::attention::Attention;
 use nano_tensa::data::Rng;
+use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
 use nano_tensa::model::{Cache, Model};
@@ -110,18 +113,24 @@ fn one_token(gpu: &Gpu, model: &Model, cache: &Cache, token: u32, habits: Habits
     let at = || clock.elapsed().as_secs_f64() * 1e3;
     let mut tape = Tape::new(gpu);
     let scores = model.forward(&mut tape, &gpu.ids(&[token]), 1, Some(&mut cache));
+    let fused = gpu.fuse.get() > Fuse::Off;
+    let scores = tape.value(scores);
+    if fused {
+        // As `write` does it now: nobody else will ask for a value.
+        tape.nodes.clear();
+        gpu.send_list();
+    }
     let queued = at();
     gpu.wait();
     let done = at();
     let (mut copied, mut picked) = (done, done);
     if habits.read {
-        let scores = gpu.read(&tape.value(scores));
+        let scores = gpu.read(&scores);
         copied = at();
         std::hint::black_box(pick(&scores, 0.0, &mut Rng(0)));
         picked = at();
     }
-    drop(tape);
-    drop(cache);
+    drop((tape, cache, scores));
     if habits.tidy {
         gpu.tidy();
     }
@@ -232,6 +241,36 @@ fn stream(commands: Vec<Command>, named: &[&'static str], past: usize) -> (Vec<C
     (all, names)
 }
 
+/// The commands of episode 11 as the engine sent them: there is no paper for kernels that were written on the spot.
+fn as_sent(seen: &[Seen], vocab: usize) -> (Vec<Command>, Vec<&'static str>) {
+    let one = |s: &Seen| {
+        let [out, all] = [s.buffers[s.buffers.len() - 1], s.buffers.iter().sum()];
+        let mut c =
+            Command { kernel: s.kernel, grid: s.grid, buffers: s.buffers.clone(), ..Command::default() };
+        (c.reads, c.writes) = (all - out, out);
+        let name = match s.kernel {
+            "matmul_one_row" | "matmul_four" => {
+                c.multiplications = s.params[..3].iter().map(|&n| n as usize).product();
+                if s.params[1] as usize == vocab { "table" } else { "weights" }
+            }
+            "attend_row" => {
+                let [seen, width, q] = [s.params[3] as usize, s.params[5] as usize, s.buffers[0]];
+                let keys = s.buffers[1] / 4 / s.params[4] as usize * seen * width * 4;
+                c.multiplications = 2 * q / 4 * seen;
+                (c.reads, c.writes) = (q + 2 * keys, q + s.buffers[4]);
+                "attention"
+            }
+            "put_rows" => {
+                (c.reads, c.writes) = (s.buffers[0], s.buffers[0]);
+                "cache"
+            }
+            _ => "small",
+        };
+        (c, name)
+    };
+    seen.iter().map(one).unzip()
+}
+
 fn kind(command: &Command, shape: &Shape, past: usize) -> &'static str {
     match command.kernel {
         "matmul" | "matmul_tiled" => match command.grid {
@@ -275,8 +314,9 @@ fn shell(command: &str) -> String {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let folder = std::env::args().nth(1).ok_or("which model folder?")?;
-    let [now, seven, four, ten] =
-        ["now", "7", "9", "10"].map(|wanted| std::env::args().skip(2).any(|word| word == wanted));
+    let [now, seven, four, ten, eleven] =
+        ["now", "7", "9", "10", "11"].map(|wanted| std::env::args().skip(2).any(|word| word == wanted));
+    let ten = ten || eleven;
     let seven = seven || four || ten; // what episode 7 chose is still there
     let lengths_wanted = if ten { &LENGTHS[..] } else { &LENGTHS[..UNTIL_9] };
     let [patience, together] = if now { [Duration::ZERO; 2] } else { PATIENCE };
@@ -314,6 +354,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let gpu = if seven { Gpu::new() } else { Gpu::as_filmed() };
     let now_attention = if ten { Attention::Best } else { Attention::Table };
     gpu.attention.set(now_attention);
+    let now_fuse = if eleven { Fuse::Best } else { Fuse::Off };
+    gpu.fuse.set(now_fuse);
     let spy = Spy::new(&gpu);
     let empty = gpu.memory();
     let model = Model::open(&gpu, &folder)?;
@@ -327,6 +369,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (held, paper) = (gpu.memory() - empty, on_paper(0).weight_bytes());
     println!("权重:纸上 {paper} 字节,引擎里 {weights} 字节,GPU 上多占 {held} 字节");
     assert_eq!(paper, weights, "the engine holds other weights than we counted");
+    // The weights of the norms: the only part of the ceiling that belongs to the small commands.
+    let norm_bytes: usize = model.weights.iter().filter(|w| w.shape[1] == 1).map(|w| w.bytes()).sum();
     let on_disk = model::bytes_on_disk(&config, shape.tied)?;
     if !four {
         assert_eq!(paper, 2 * on_disk, "the file holds BF16, half of FP32");
@@ -345,7 +389,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let piece = (past - there).min(64);
             let ids = gpu.ids(&text[there..there + piece]);
             model.forward(&mut Tape::new(&gpu), &ids, 1, Some(&mut cache));
-            if ten {
+            if ten && !eleven {
                 gpu.attention.set(Attention::Table);
                 model.forward(&mut Tape::new(&gpu), &ids, 1, Some(&mut old_cache));
                 gpu.attention.set(now_attention);
@@ -358,14 +402,26 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         let mut more = String::new();
         if ten {
-            // The old way, in the same minutes.
-            gpu.attention.set(Attention::Table);
+            // The old way, in the same minutes: before episode 11 the small steps one by one, before 10 the table.
+            let old = if eleven {
+                ("not_fused", "不融合", &cache)
+            } else {
+                ("with_the_table", "写表", &old_cache)
+            };
+            let old_attention = if eleven { now_attention } else { Attention::Table };
+            // A cache without room would move: that token is measured below.
+            let full = eleven && cache.iter().flatten().any(|(k, _)| k.stride() == past * k.shape[2]);
+            let old_cache = if full { &with_room(&gpu, &model, old.2, token) } else { old.2 };
+            gpu.attention.set(old_attention);
+            gpu.fuse.set(Fuse::Off);
             let (spans, note) =
-                bench.runs(1.05, |s: &Spans| s.wall, || one_token(&gpu, &model, &old_cache, token, AS_IT_IS));
+                bench.runs(1.05, |s: &Spans| s.wall, || one_token(&gpu, &model, old_cache, token, AS_IT_IS));
             gpu.attention.set(now_attention);
-            println!("  写表:{:.2} 毫秒,其中 GPU {:.2}", spans.wall, spans.gpu);
+            gpu.fuse.set(now_fuse);
+            println!("  {}:{:.2} 毫秒,其中 GPU {:.2}", old.1, spans.wall, spans.gpu);
             more += &format!(
-                ",\n \"with_the_table\":{{\"wall_ms\":{:.4},\"gpu_ms\":{:.4},\"tokens_per_second\":{:.2},{note}}}",
+                ",\n \"{}\":{{\"wall_ms\":{:.4},\"gpu_ms\":{:.4},\"tokens_per_second\":{:.2},{note}}}",
+                old.0,
                 spans.wall,
                 spans.gpu,
                 1e3 / spans.wall
@@ -380,12 +436,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     spans.wall, spans.gpu
                 );
                 // Everything else is measured with the ordinary token, which finds room: move it now, and forget the row.
-                model.forward(&mut Tape::new(&gpu), &gpu.ids(&[token]), 1, Some(&mut cache));
-                gpu.wait();
-                for (k, v) in cache.iter_mut().flatten() {
-                    k.shape[1] = past;
-                    v.shape[1] = past;
-                }
+                cache = with_room(&gpu, &model, &cache, token);
                 gpu.tidy();
             }
         }
@@ -402,10 +453,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut new_cache = cache.clone();
         let mut tape = Tape::new(&gpu);
         let seen = spy.watch_and_hold(|| {
-            model.forward(&mut tape, &gpu.ids(&[token]), 1, Some(&mut new_cache));
+            let scores = model.forward(&mut tape, &gpu.ids(&[token]), 1, Some(&mut new_cache));
+            if eleven {
+                let scores = tape.value(scores);
+                tape.nodes.clear();
+                gpu.send_list();
+                drop(scores);
+            }
             gpu.wait();
         });
-        let products = compare(&paper.commands, &seen);
+        let products = if eleven {
+            // The same multiplications as on paper, whatever became of the small steps.
+            let on_paper: usize = paper.commands.iter().map(|c| c.multiplications).sum();
+            (paper.commands, named) = as_sent(&seen, shape.vocab);
+            let sent = paper.commands.iter().map(|c| c.multiplications).sum();
+            assert_eq!(on_paper, sent, "the products are no longer those on paper");
+            sent
+        } else {
+            compare(&paper.commands, &seen)
+        };
         checks.push(format!(
             r#"{{"already_there":{past},"commands_on_paper":{},"commands_sent":{},"matmul_multiplications_sent":{products},"identical":true}}"#,
             paper.commands.len(),
@@ -427,7 +493,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             spans.queue, spans.wait, spans.copy, spans.pick, spans.clean
         ));
         if APART.contains(&past) {
-            let replay = Replay::new(&bench.chip, &seen);
+            let replay = Replay::new(&bench.chip);
             let (kept, _) = bench.runs(
                 1.05,
                 |s: &Spans| s.wall,
@@ -444,6 +510,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 (past, floor(past)),
                 speed,
                 if ten { &KINDS_10 } else { &KINDS },
+                norm_bytes,
             ));
             if past == APART[0] && !seven {
                 changes = change(&bench, &replay, &paper.commands, &seen, &named);
@@ -494,12 +561,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         parts.join(",\n"),
         paper = on_paper(0).weight_bytes(),
         more = if seven {
-            format!("\"episode\":{}", if ten { 10 } else { if four { 9 } else { 7 } })
+            let episode = match (four, ten, eleven) {
+                (_, _, true) => 11,
+                (_, true, _) => 10,
+                (true, ..) => 9,
+                _ => 7,
+            };
+            format!("\"episode\":{episode}")
         } else {
             format!("\"habits\":{habits},\n\"changes\":{changes}")
         },
     );
     let path = match (seven, four, ten) {
+        _ if eleven && four => "film/gap-11-four.json",
+        _ if eleven => "film/gap-11.json",
         (_, true, true) => "film/gap-10-four.json",
         (_, _, true) => "film/gap-10.json",
         (_, true, _) => "film/gap-09.json",
@@ -510,6 +585,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("{} measurements were not steady", json.matches("\"steady\":false").count());
     println!("-> {path}{}", if provisional { "  (暂定)" } else { "" });
     Ok(())
+}
+
+/// The same cache with room behind the last row: let one token move it, and forget the row.
+fn with_room(gpu: &Gpu, model: &Model, cache: &Cache, token: u32) -> Cache {
+    let mut cache = cache.clone();
+    let past = cache.iter().flatten().next().unwrap().0.shape[1];
+    model.forward(&mut Tape::new(gpu), &gpu.ids(&[token]), 1, Some(&mut cache));
+    gpu.wait();
+    for (k, v) in cache.iter_mut().flatten() {
+        k.shape[1] = past;
+        v.shape[1] = past;
+    }
+    cache
 }
 
 /// From the ceiling to the clock on the wall. Every line but one is measured; the one is what is left.
@@ -524,6 +612,7 @@ fn apart(
     (past, floor): (usize, f64),
     speed: f64,
     kinds: &[(&str, &str, u32)],
+    norm_bytes: usize,
 ) -> String {
     let pick = |wanted: &dyn Fn(&str) -> bool| -> Vec<Send> {
         seen.iter().zip(named).filter(|(_, name)| wanted(name)).map(|(seen, _)| seen.into()).collect()
@@ -545,10 +634,7 @@ fn apart(
         let must = match name {
             "weights" | "table" | "compare" | "mix" => sum(|c| c.buffers[1]),
             "attention" => sum(|c| c.reads - c.buffers[0]),
-            "small" => of_it()
-                .filter(|c| c.kernel == "multiply" && c.buffers[1] < 4 * 2048)
-                .map(|c| c.buffers[1])
-                .sum::<usize>() as f64,
+            "small" => norm_bytes as f64,
             _ => 0.0,
         } / speed
             * 1e3;
