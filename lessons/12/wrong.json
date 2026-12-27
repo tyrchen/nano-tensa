@@ -1,0 +1,119 @@
+{
+ "start_files": {
+  "replay.rs": "src/replay.rs"
+ },
+ "wrong": [
+  {
+   "name": "a reader does not wait for the one who writes",
+   "file": "src/replay.rs",
+   "right": "next.reads.iter().any(|x| self.written.contains(x))\n            || next",
+   "wrong": "next",
+   "caught_by": "blank_1_a_reader_waits_for_the_writer"
+  },
+  {
+   "name": "two that only read wait for each other",
+   "file": "src/replay.rs",
+   "right": "next.reads.iter().any(|x| self.written.contains(x))",
+   "wrong": "next.reads.iter().any(|x| self.written.contains(x) || self.read.contains(x))",
+   "caught_by": "blank_1_two_readers_do_not_disturb_each_other"
+  },
+  {
+   "name": "somebody writes where another one still reads",
+   "file": "src/replay.rs",
+   "right": "self.written.contains(x) || self.read.contains(x))",
+   "wrong": "self.written.contains(x))",
+   "caught_by": "blank_1_a_writer_waits_for_everybody"
+  },
+  {
+   "name": "every reader waits for the readers before it",
+   "file": "src/replay.rs",
+   "right": "first(&after_write, x)",
+   "wrong": "first(&after_use, x)",
+   "caught_by": "blank_2_as_early_as_possible"
+  },
+  {
+   "name": "a writer waits only for the last writer",
+   "file": "src/replay.rs",
+   "right": "first(&after_use, x)",
+   "wrong": "first(&after_write, x)",
+   "caught_by": "blank_2_a_writer_comes_after_the_last_reader"
+  },
+  {
+   "name": "a reader in an earlier round makes the later one forgotten",
+   "file": "src/replay.rs",
+   "right": "(*after).max(round + 1)",
+   "wrong": "round + 1",
+   "caught_by": "blank_2_a_writer_comes_after_the_last_reader"
+  },
+  {
+   "name": "the reader runs in the same round as the writer",
+   "file": "src/replay.rs",
+   "right": "(*x, round + 1)",
+   "wrong": "(*x, round)",
+   "caught_by": "blank_2_as_early_as_possible"
+  },
+  {
+   "name": "a result lives only until it is written",
+   "file": "src/replay.rs",
+   "right": "for &block in uses.reads.iter().chain(&uses.writes) {",
+   "wrong": "for &block in uses.writes.iter() {",
+   "caught_by": "blank_3_from_the_first_round_to_the_last"
+  },
+  {
+   "name": "the last command in the list is taken for the last round",
+   "file": "src/replay.rs",
+   "right": "life.last.max(round)",
+   "wrong": "round",
+   "caught_by": "blank_3_the_list_is_not_in_the_order_of_the_rounds"
+  },
+  {
+   "name": "nobody gives a place away",
+   "file": "src/replay.rs",
+   "right": ".filter(|(_, other)| lives[i].meets(&lives[*other]))",
+   "wrong": "",
+   "caught_by": "blank_4_those_who_never_meet_share"
+  },
+  {
+   "name": "a gap is taken although it is too small",
+   "file": "src/replay.rs",
+   "right": "place + size(i) <= start",
+   "wrong": "place < start",
+   "caught_by": "blank_4_nobody_lies_on_another"
+  },
+  {
+   "name": "a short one behind a long one pulls the place back",
+   "file": "src/replay.rs",
+   "right": "place.max(start + size(other))",
+   "wrong": "start + size(other)",
+   "caught_by": "blank_4_nobody_lies_on_another"
+  },
+  {
+   "name": "whatever changes is taken for the position",
+   "file": "src/replay.rs",
+   "right": "_ => return None,",
+   "wrong": "_ => follows.push(i),",
+   "caught_by": "blank_5_any_other_change_is_other_work"
+  },
+  {
+   "name": "two commands with different numbers of numbers are taken for the same",
+   "file": "src/replay.rs",
+   "right": "(old.len() == new.len()).then_some(follows)",
+   "wrong": "Some(follows)",
+   "caught_by": "blank_5_any_other_change_is_other_work"
+  },
+  {
+   "name": "only the bytes are compared, not the shape",
+   "file": "src/replay.rs",
+   "right": "old.shape != new.shape || old.bytes() != new.bytes()",
+   "wrong": "old.bytes() != new.bytes()",
+   "caught_by": "blank_5_another_shape_does_not_fit"
+  },
+  {
+   "name": "one row too many goes into the cache",
+   "file": "src/replay.rs",
+   "right": "change.later > self.room()",
+   "wrong": "change.later > self.room() + 1",
+   "caught_by": "blank_5_the_cache_is_full"
+  }
+ ]
+}

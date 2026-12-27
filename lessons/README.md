@@ -18,7 +18,7 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 | --- | --- |
 | `TASK.md` | 任务说明:做什么、怎么算做完、小心什么 |
 | `main.rs` | 把引擎拼起来:这一集的文件用文件夹里的,其余的指向 `src/` |
-| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`fuse.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
+| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`fuse.rs`、`replay.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
 | `tests.rs` | 测试,先写好了 |
 | `wrong.json` | 几种常见的错,用来检查测试本身管不管用 |
 
@@ -51,6 +51,8 @@ python3 lessons/08/run.py --features solution        # 换成参考答案,exampl
 第 10 集的测试拿 64 位的定义当答案,也不看速度。第 3、4 处要 macOS 26 以上,系统旧就跳过;`cargo run` 量你的写法比写表快多少,后面加上模型文件夹就用它聊天。
 
 第 11 集的测试也不看速度,不用模型;`cargo run` 先打出你的编译器写的代码,再量并起来快多少,后面加上模型文件夹就用它聊天。
+
+第 12 集的测试不看速度,也不用模型,有几处直接看你的计划,不看答案:少等一次,有时候照样算对。`cargo run` 打出你给一个 token 排的计划,再比一比放录音和每次重新排,后面加上模型文件夹就用它聊天。
 
 别的集,参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
 
