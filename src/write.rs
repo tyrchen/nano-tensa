@@ -1,8 +1,8 @@
-//! Writing: pick the next character or token, append it, and ask again.
+//! Writing: pick a next character or token, append it, and ask again.
 
 use crate::data::{END, Rng};
 use crate::gpu::Gpu;
-use crate::model::Model;
+use crate::model::{Cache, Model};
 use crate::tape::Tape;
 
 /// Continue `opening` until the poem ends or the context is full. `show` sees every new
@@ -15,19 +15,28 @@ pub fn write_poem(
     rng: &mut Rng,
     mut show: impl FnMut(u32),
 ) -> Vec<u32> {
-    let room = model.config.context - opening.len();
-    let rest = write(gpu, model, &[&[END], opening].concat(), room, |scores| {
-        let next = sample(scores, temperature, rng);
-        (next != END).then(|| {
-            show(next);
-            next
-        })
-    });
-    [opening, &rest].concat()
+    let mut poem = opening.to_vec();
+    let mut cache: Cache = vec![None; model.config.layers];
+    // First the whole opening at once, then one new character at a time: the cache
+    // remembers the keys and values of everything before it.
+    let mut new = [&[END], opening].concat();
+    while poem.len() < model.config.context {
+        let mut tape = Tape::new(gpu);
+        let scores = model.forward(&mut tape, &gpu.ids(&new), 1, Some(&mut cache));
+        let scores = gpu.read(&tape.value(scores));
+        let next = sample(&scores[scores.len() - model.config.vocab..], temperature, rng);
+        if next == END {
+            break;
+        }
+        show(next);
+        poem.push(next);
+        new = vec![next];
+    }
+    poem
 }
 
-/// Continue `tokens` by at most `room`. `choose` looks at the scores and names the next
-/// token, or stops the writing with None.
+/// The same loop for an open model: continue `tokens` by at most `room`. `choose` looks at the
+/// scores and names the next token, or stops the writing with None.
 pub fn write(
     gpu: &Gpu,
     model: &Model,
@@ -36,9 +45,7 @@ pub fn write(
     mut choose: impl FnMut(&[f32]) -> Option<u32>,
 ) -> Vec<u32> {
     let mut written = vec![];
-    let mut cache = vec![None; model.config.layers];
-    // First the whole opening at once, then one new token at a time: the cache remembers
-    // the keys and values of everything before it.
+    let mut cache: Cache = vec![None; model.config.layers];
     let mut new = tokens.to_vec();
     while written.len() < room {
         let mut tape = Tape::new(gpu);
@@ -47,6 +54,7 @@ pub fn write(
         let Some(next) = choose(&scores[scores.len() - model.config.vocab..]) else { break };
         written.push(next);
         new = vec![next];
+        // The text may grow long, and the old cache would stay in the pool for good.
         drop(tape);
         gpu.tidy();
     }
@@ -80,10 +88,13 @@ pub fn pick(scores: &[f32], temperature: f32, rng: &mut Rng) -> u32 {
     order[hit.unwrap_or(0)]
 }
 
-/// Scores to probabilities. A low temperature favours the likely, a high one the unlikely.
+/// Scores to probabilities. A low temperature favours the likely, a high one the unlikely;
+/// at 0 only the likeliest is left.
 pub fn probabilities(scores: &[f32], temperature: f32) -> Vec<f32> {
     let top = scores.iter().copied().fold(f32::MIN, f32::max);
-    let shares: Vec<f32> = scores.iter().map(|s| ((s - top) / temperature).exp()).collect();
+    // The likeliest always gets exp(0) = 1. Said outright, so that a temperature of 0 works too.
+    let share = |&s: &f32| if s == top { 1.0 } else { ((s - top) / temperature).exp() };
+    let shares: Vec<f32> = scores.iter().map(share).collect();
     let sum: f32 = shares.iter().sum();
     shares.iter().map(|s| s / sum).collect()
 }

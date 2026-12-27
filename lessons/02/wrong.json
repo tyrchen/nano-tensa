@@ -1,0 +1,79 @@
+{
+ "start_files": {
+  "tape.rs": "src/tape.rs",
+  "train.rs": "src/train.rs",
+  "adamw.metal": "src/kernels.metal"
+ },
+ "wrong": [
+  {
+   "name": "a second gradient replaces the first",
+   "file": "src/tape.rs",
+   "right": "Some(old) => add(self.gpu, old, &new),",
+   "wrong": "Some(_) => new,",
+   "caught_by": "blank_1_a_value_used_three_times_gets_three_gradients"
+  },
+  {
+   "name": "dB forgets that B was lying down",
+   "file": "src/tape.rs",
+   "right": "if flip_b { gpu.matmul(dc, true, &x, false) }",
+   "wrong": "if flip_b { gpu.matmul(&x, true, dc, false) }",
+   "caught_by": "blank_2_matches_the_pencil"
+  },
+  {
+   "name": "dA loses its negative numbers",
+   "file": "src/tape.rs",
+   "right": "            vec![(a, da), (b, db)]",
+   "wrong": "            let cut = gpu.tensor(&vec![0.0; da.len()], da.shape);\n            gpu.run(\"relu_back\", &[&da, &da, &cut], &[], [da.len(), 1, 1]);\n            vec![(a, cut), (b, db)]",
+   "caught_by": "blank_2_matches_nudging"
+  },
+  {
+   "name": "the weights climb instead of going down",
+   "file": "src/kernels.metal",
+   "right": "w[i] -= p.rate",
+   "wrong": "w[i] += p.rate",
+   "caught_by": "blank_3_three_steps_match_the_formula"
+  },
+  {
+   "name": "the averages are not corrected for starting at zero",
+   "file": "src/kernels.metal",
+   "right": "(mean[i] * p.fix1) / (sqrt(square[i] * p.fix2) + 1e-8f)",
+   "wrong": "mean[i] / (sqrt(square[i]) + 1e-8f)",
+   "caught_by": "blank_3_three_steps_match_the_formula"
+  },
+  {
+   "name": "the gradient is not divided by the number of characters",
+   "file": "src/kernels.metal",
+   "right": "grad[i] * p.grad_scale",
+   "wrong": "grad[i]",
+   "caught_by": "blank_3_three_steps_match_the_formula"
+  },
+  {
+   "name": "weight decay is forgotten",
+   "file": "src/kernels.metal",
+   "right": "(step + p.decay * w[i])",
+   "wrong": "step",
+   "caught_by": "blank_3_three_steps_match_the_formula"
+  },
+  {
+   "name": "every update runs twice",
+   "file": "src/train.rs",
+   "right": "        optimizer.step(&tape, &model, learning_rate(step, steps), counted);",
+   "wrong": "        for _ in 0..2 {\n            optimizer.step(&tape, &model, learning_rate(step, steps), counted);\n        }",
+   "caught_by": "blank_4_the_first_30_steps_match_the_engine"
+  },
+  {
+   "name": "the learning rate never climbs",
+   "file": "src/train.rs",
+   "right": "learning_rate(step, steps), counted",
+   "wrong": "learning_rate(0, steps), counted",
+   "caught_by": "blank_4_the_first_30_steps_match_the_engine"
+  },
+  {
+   "name": "the loop never updates the weights",
+   "file": "src/train.rs",
+   "right": "        optimizer.step(&tape, &model, learning_rate(step, steps), counted);\n",
+   "wrong": "",
+   "caught_by": "blank_4_the_first_30_steps_match_the_engine"
+  }
+ ]
+}

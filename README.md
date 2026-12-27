@@ -1,6 +1,6 @@
 # nano-tensa
 
-一台很小但完整的 AI 引擎:既能训练,也能推理。它在 Mac 的 GPU 上从零学写唐诗,全部代码一次就能读完。这是课程《从零写一台 AI 引擎》第一集用的代码。
+一台很小但完整的 AI 引擎:既能训练,也能推理。它在 Mac 的 GPU 上从零学写唐诗,全部代码一次就能读完。这是课程《从零写一台 AI 引擎》用的代码,第 1 集讲的就是它;`e01` 标签是那时的样子。
 
 没有用任何机器学习框架。矩阵乘法、Transformer、反向传播、优化器、KV 缓存都写在这里,依赖只有 Metal 的 Rust 绑定。
 
@@ -16,9 +16,17 @@ cargo run --release bench                # 测矩阵乘法的速度
 cargo run --release --example teach      # 让它单独练一首《静夜思》,看它几步背会
 cargo run --release --example line       # 猜一条直线、量误差、往回推:让程序自己越猜越准
 cargo run --release --example count      # 不用跑模型,先数清每种计算要做几次、搬多少字节
+cargo run --release --example limits     # 量出这块芯片的两条上限:算得多快,搬得多快
+cargo run --release --example limits_check -- <模型文件夹>  # 让真的引擎跑一遍,看离上限还有多远
+cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
+cargo run --release --example assemble   # 拿掉一个零件重新训练、看每个头在看什么、换温度、种错缓存(约一小时)
+cargo run --release --example pace -- 3  # 每集结尾报的两个数:每秒写几个字,训练一步多久
+sh examples/speed.sh 3                   # 重测第 3 集的全部时间,只改写 film/cache.json 和 film/pace.json
 cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
 ```
+
+在 M5 Pro(20 核 GPU)上,训练一次用了 4 到 5 分钟。别的机器没有测过。
 
 ### 和一个公开模型聊天
 
@@ -35,7 +43,9 @@ cargo run --release chat out/qwen3
 
 聊天时 GPU 上大约占 2.4 GB。它很小,常识经常答错;引擎算得对不对,见 `film/notes-05.md`。
 
-在 M5 Pro(20 核 GPU)上,训练一次用了 4 到 5 分钟。别的机器没有测过。
+## 作业
+
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。
 
 ## 从哪里读起
 

@@ -1,0 +1,113 @@
+{
+ "start_files": {
+  "model.rs": "src/model.rs",
+  "write.rs": "src/write.rs"
+ },
+ "wrong": [
+  {
+   "name": "the scores are not divided by the square root of the width",
+   "file": "src/model.rs",
+   "right": "(head_width as f32).powf(-0.5), start",
+   "wrong": "1.0, start",
+   "caught_by": "blank_1_matches_the_pencil"
+  },
+  {
+   "name": "characters see what comes after them",
+   "file": "src/model.rs",
+   "right": "powf(-0.5), start, chars)",
+   "wrong": "powf(-0.5), start + chars, chars)",
+   "caught_by": "blank_1_matches_the_pencil"
+  },
+  {
+   "name": "the width of the whole row is used instead of one head's",
+   "file": "src/model.rs",
+   "right": "(head_width as f32)",
+   "wrong": "(dim as f32)",
+   "caught_by": "blank_2_the_model_matches_plain_loops"
+  },
+  {
+   "name": "attention replaces what came in instead of being added",
+   "file": "src/model.rs",
+   "right": "x = tape.add(x, mixed);",
+   "wrong": "x = mixed;",
+   "caught_by": "blank_2_the_model_matches_plain_loops"
+  },
+  {
+   "name": "feed-forward replaces what came in instead of being added",
+   "file": "src/model.rs",
+   "right": "x = tape.add(x, h);",
+   "wrong": "x = h;",
+   "caught_by": "blank_2_the_model_matches_plain_loops"
+  },
+  {
+   "name": "relu is forgotten",
+   "file": "src/model.rs",
+   "right": "                tape.relu(up)\n",
+   "wrong": "                up\n",
+   "caught_by": "blank_2_the_model_matches_plain_loops"
+  },
+  {
+   "name": "large scores overflow",
+   "file": "src/write.rs",
+   "right": "((s - top) / temperature).exp()",
+   "wrong": "(s / temperature).exp()",
+   "caught_by": "blank_3_probabilities_match_the_pencil"
+  },
+  {
+   "name": "the temperature is multiplied instead of divided",
+   "file": "src/write.rs",
+   "right": "(s - top) / temperature",
+   "wrong": "(s - top) * temperature",
+   "caught_by": "blank_3_probabilities_match_the_pencil"
+  },
+  {
+   "name": "the likeliest character is always taken",
+   "file": "src/write.rs",
+   "right": "let shares = probabilities(scores, temperature);",
+   "wrong": "let shares = probabilities(scores, 0.0);",
+   "caught_by": "blank_3_the_dart_lands_where_it_should"
+  },
+  {
+   "name": "the mask does not advance with the cache",
+   "file": "src/model.rs",
+   "right": "powf(-0.5), start, chars)",
+   "wrong": "powf(-0.5), 0, chars)",
+   "caught_by": "blank_4_the_cache_changes_nothing"
+  },
+  {
+   "name": "the places do not advance with the cache",
+   "file": "src/model.rs",
+   "right": "(start + i % chars) as u32",
+   "wrong": "(i % chars) as u32",
+   "caught_by": "blank_4_the_cache_changes_nothing"
+  },
+  {
+   "name": "the cache keeps the opening and nothing after it",
+   "file": "src/model.rs",
+   "right": "                cache[layer] = Some((tape.value(k), tape.value(v)));",
+   "wrong": "                if cache[layer].is_none() {\n                    cache[layer] = Some((tape.value(k), tape.value(v)));\n                }",
+   "caught_by": "blank_4_the_cache_changes_nothing"
+  },
+  {
+   "name": "the loop reads the whole poem again into the cache",
+   "file": "src/write.rs",
+   "right": "        poem.push(next);\n        new = vec![next];",
+   "wrong": "        poem.push(next);\n        new = poem.clone();",
+   "caught_by": "blank_5_writes_what_the_slow_way_writes"
+  },
+  {
+   "name": "the end mark is written into the poem",
+   "file": "src/write.rs",
+   "right": "        if next == END {\n            break;\n        }\n        show(next);\n        poem.push(next);",
+   "wrong": "        show(next);\n        poem.push(next);\n        if next == END {\n            break;\n        }",
+   "caught_by": "blank_5_writes_what_the_slow_way_writes"
+  },
+  {
+   "name": "the start mark is left out",
+   "file": "src/write.rs",
+   "right": "let mut new = [&[END], opening].concat();",
+   "wrong": "let mut new = if opening.is_empty() { vec![END] } else { opening.to_vec() };",
+   "caught_by": "blank_5_writes_what_the_slow_way_writes"
+  }
+ ]
+}

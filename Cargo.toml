@@ -12,3 +12,19 @@ publish = false
 objc2 = "0.6.5"
 objc2-foundation = "0.3.2"
 objc2-metal = "0.3.2"
+
+# The homework, one target per lesson. `cargo test` alone does not run it: its blanks fail on purpose.
+[features]
+solution = [] # use the engine's own files instead of the ones with blanks
+
+[[example]]
+name = "lesson-02"
+path = "lessons/02/main.rs"
+
+[[example]]
+name = "lesson-03"
+path = "lessons/03/main.rs"
+
+[[example]]
+name = "lesson-04"
+path = "lessons/04/main.rs"

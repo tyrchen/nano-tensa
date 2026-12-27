@@ -1,0 +1,43 @@
+{
+ "command": "cargo run --release --example lesson-02 --features solution",
+ "steps": 300,
+ "note": "seconds are from one run on an Apple M5 Pro; a second run while the GPU was busy took 59 seconds and wrote the same text at every sample",
+ "samples": [
+  {
+   "step": 0,
+   "seconds": 0.35,
+   "val_loss": 8.3299,
+   "text": "春风飖敦勍器而掬拒吠表濩妓彫缄钵闾放桓铛滥皴沙车颇掩荐发旁潼野铗筒誓妖媚尝焦帛糟宏骎牒衬寿毗锥樗竞指魈咿锡阙提咛怯隔栊守芡孜释馀"
+  },
+  {
+   "step": 25,
+   "seconds": 2.54,
+   "val_loss": 7.137,
+   "text": "春风丰袁砑强巢验鴂妙亭答丛骢驱霭形出煎蚌麋鋋，无界今药，蘋垆。蹶吞隅宝厌久蛾瀑络潋凰蟹垆恨怆毁坎征过蹈栉眠雪莲盼感中让身螯隘霭。"
+  },
+  {
+   "step": 50,
+   "seconds": 4.92,
+   "val_loss": 6.1594,
+   "text": "春风竹桃捷，西会况情此海开溪流。谁，绿侵病懒不。雨日里不书几。瑀黄作金。夜成书歌衰，棹言年波涧枝在花澄座得日如绶树人方花旄喧楼。"
+  },
+  {
+   "step": 100,
+   "seconds": 9.02,
+   "val_loss": 5.8924,
+   "text": "春风古带薰云东，倾林夜杯开海道。闲月好军堪翁一，流来处不书亦人谢莫犹应青长飞香，琴言直照生平粉。为何涯阑君日君，明风望春浑臣尘。"
+  },
+  {
+   "step": 200,
+   "seconds": 16.27,
+   "val_loss": 5.4565,
+   "text": "春风可解巨，还爱郭分家。玉雾西思回，孤洲寺烧风。玉门行月发，山臆正台还。白思同微烛，湘霞见岁儿。"
+  },
+  {
+   "step": 300,
+   "seconds": 23.8,
+   "val_loss": 5.3402,
+   "text": "春风过吹价，金麟各古中。闲成独雪色，黄献笑荣人。"
+  }
+ ]
+}
