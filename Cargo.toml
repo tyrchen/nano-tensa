@@ -20,3 +20,7 @@ solution = [] # use the engine's own files instead of the ones with blanks
 [[example]]
 name = "lesson-02"
 path = "lessons/02/main.rs"
+
+[[example]]
+name = "lesson-03"
+path = "lessons/03/main.rs"
