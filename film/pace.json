@@ -17,5 +17,10 @@
 {"episode":7,"model":"Qwen/Qwen3-0.6B","date":"2026-12-27 02:58","commit":"e02-12-g2c51039-dirty","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; charged; 0:00 remaining present: true","provisional":false,
 "characters_per_second":54.7,"training_step_ms":288.00,
 "writing":{"question_tokens":24,"characters":60,"rounds_ms":[1094.302,1097.219,1108.378,1137.037,1094.832,1095.618,1094.560,1096.080,1106.349],"others_percent":[0.00,0.03,0.00],"attempts":2,"full_pace":true,"steady":true},
-"training":{"texts":1,"tokens_each":128,"steps_per_round":1,"rounds_ms":[286.680,287.722,286.978,286.917,287.999,292.109,290.643,291.365,289.293],"others_percent":[0.00,0.01,0.00],"attempts":1,"full_pace":true,"steady":true}}
+"training":{"texts":1,"tokens_each":128,"steps_per_round":1,"rounds_ms":[286.680,287.722,286.978,286.917,287.999,292.109,290.643,291.365,289.293],"others_percent":[0.00,0.01,0.00],"attempts":1,"full_pace":true,"steady":true}},
+
+{"episode":9,"model":"Qwen/Qwen3-0.6B","date":"2026-12-27 03:57","commit":"e07-5-gffaa169","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; charged; 0:00 remaining present: true","provisional":false,
+"characters_per_second":79.2,"training_step_ms":291.05,
+"writing":{"question_tokens":24,"characters":60,"weight_bytes":335503360,"rounds_ms":[757.326,758.345,755.177,753.086,757.780,751.602,764.689,748.100,775.410],"others_percent":[0.00,1.87,0.00],"attempts":5,"full_pace":true,"steady":true},
+"training":{"texts":1,"tokens_each":128,"steps_per_round":1,"rounds_ms":[292.783,291.050,289.427,294.747,289.732,293.765,291.108,289.910,289.769],"others_percent":[0.00,2.86,1.40],"attempts":5,"full_pace":true,"steady":true}}
 ]
