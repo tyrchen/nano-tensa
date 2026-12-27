@@ -1,11 +1,12 @@
 //! The shape of a model, where to find it, and the Transformer built from it on paper.
 
-use crate::paper::{Paper, Value};
-use nano_tensa::model::CONFIG;
+use crate::paper::{Numbers, Paper, Value};
+use nano_tensa::model::{CONFIG, Config, Parts};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 
+#[derive(Clone)]
 pub struct Shape {
     pub name: String,
     pub vocab: usize,
@@ -16,10 +17,11 @@ pub struct Shape {
     pub key_heads: usize,
     pub head_dim: usize,
     pub hidden: usize,
-    /// Bytes per number.
-    pub width: usize,
+    pub numbers: Numbers,
     /// The same table reads characters in and scores them at the end.
     pub tied: bool,
+    /// It also hears or sees, and only its text part is counted.
+    pub more_than_text: bool,
     pub family: Family,
 }
 
@@ -53,8 +55,9 @@ pub fn tiny() -> Shape {
         key_heads: c.heads,
         head_dim: c.dim / c.heads,
         hidden: 4 * c.dim,
-        width: 4,
+        numbers: Numbers::Fp32,
         tied: true,
+        more_than_text: false,
         family: Family::Tiny { context: c.context },
     }
 }
@@ -80,6 +83,13 @@ pub fn load(path: &str) -> Result<Shape, String> {
     if !text.contains("dtype\": \"bfloat16\"") {
         return Err("numbers that are not bfloat16".into());
     }
+    // MLX writes its settings for 4 bits into the same file.
+    let squeezed = text.split_once("\"quantization\"").map(|(_, rest)| rest);
+    let numbers = match squeezed.map(|rest| (field(rest, "group_size"), field(rest, "bits"))) {
+        None => Numbers::Bf16,
+        Some((Some("64"), Some("4"))) => Numbers::FourBit,
+        Some(other) => return Err(format!("squeezed in another way: {other:?}")),
+    };
     let (dim, heads) = (need("hidden_size")?, need("num_attention_heads")?);
     let folder = path.split('/').find_map(|part| part.strip_prefix("models--"));
     Ok(Shape {
@@ -91,8 +101,9 @@ pub fn load(path: &str) -> Result<Shape, String> {
         key_heads: need("num_key_value_heads")?,
         head_dim: number("head_dim").unwrap_or(dim / heads),
         hidden: need("intermediate_size")?,
-        width: 2,
+        numbers,
         tied: field(json, "tie_word_embeddings") == Some("true"),
+        more_than_text: json.len() < text.len(),
         family,
     })
 }
@@ -126,13 +137,30 @@ pub fn bytes_on_disk(config: &str, tied: bool) -> std::io::Result<usize> {
 }
 
 impl Shape {
-    /// The Transformer of src/model.rs, with the parts that larger models add.
+    /// Whether src/model.rs can load it: a small Qwen3 in BF16, and nothing but text.
+    pub fn engine_runs_it(&self) -> bool {
+        self.family == Family::Qwen3 && self.tied && self.numbers == Numbers::Bf16 && !self.more_than_text
+    }
+
+    /// The same model for the engine, if it has the parts. Only its sizes count here, so the context and
+    /// the slowest rotation do not matter.
+    pub fn engine_config(&self) -> Option<Config> {
+        let Shape { vocab, dim, layers, heads, key_heads, head_dim, hidden, .. } = *self;
+        let parts = Parts::Qwen3 { key_heads, head_width: head_dim, wide: hidden, slowest: 1e6 };
+        match self.family {
+            Family::Tiny { .. } => Some(CONFIG),
+            Family::Qwen3 if self.tied => Some(Config { vocab, context: 4096, dim, heads, layers, parts }),
+            _ => None,
+        }
+    }
+
+    /// The Transformer of src/model.rs, command by command, with the parts of larger models.
     pub fn run(&self, work: Work) -> Paper {
         let Work { batch, chars, past, train } = work;
         let Shape { vocab, dim, layers, heads, key_heads, head_dim, hidden, .. } = *self;
         let (count, writing) = (batch * chars, !train);
         let is_tiny = matches!(self.family, Family::Tiny { .. });
-        let mut paper = Paper::new(self.width);
+        let mut paper = Paper::new(self.numbers);
         let p = &mut paper;
 
         let table = p.weight([1, vocab, dim]);
@@ -149,18 +177,24 @@ impl Shape {
         }
         let norm = |p: &mut Paper, x: Value| {
             let y = p.rmsnorm(x);
-            if is_tiny { y } else { p.scale_columns(y) }
+            if is_tiny {
+                return y;
+            }
+            let weight = p.weight([1, 1, y.shape[2]]);
+            p.multiply(y, weight)
+        };
+
+        // The matrices of a published model lie on their side: [out, in].
+        let matrix = |p: &mut Paper, from: usize, to: usize| {
+            p.weight(if is_tiny { [1, from, to] } else { [1, to, from] })
         };
 
         for _ in 0..layers {
             let h = norm(p, x);
-            let sides = [heads, key_heads, key_heads];
-            // The engine lists its weights as query, key, value, output, up, down.
-            let weights = sides.map(|n| p.weight([1, dim, n * head_dim]));
-            let output = p.weight([1, heads * head_dim, dim]);
             let mut parts = vec![];
-            for (which, (n, weight)) in sides.into_iter().zip(weights).enumerate() {
-                let mut y = p.matmul(h, weight, false);
+            for (which, n) in [heads, key_heads, key_heads].into_iter().enumerate() {
+                let weight = matrix(p, dim, n * head_dim);
+                let mut y = p.matmul(h, weight, !is_tiny);
                 if self.family == Family::Qwen2 {
                     y = p.shift_columns(y);
                 }
@@ -173,30 +207,41 @@ impl Shape {
                 }
                 parts.push(y);
             }
-            let [q, mut k, mut v] = parts[..] else { unreachable!() };
+            let [mut q, mut k, mut v] = parts[..] else { unreachable!() };
             if writing && past > 0 {
                 k = p.stack_rows(past, k);
                 v = p.stack_rows(past, v);
             }
+            if key_heads < heads {
+                // Heads that share their keys are read as one tall matrix.
+                q = p.reshape(q, [batch * key_heads, heads / key_heads * chars, head_dim]);
+            }
             let scores = p.matmul(q, k, true);
-            let shares = p.softmax(scores, past);
-            let mixed = p.matmul(shares, v, false);
+            let shares = p.softmax(scores, past, chars);
+            let mut mixed = p.matmul(shares, v, false);
+            if key_heads < heads {
+                mixed = p.reshape(mixed, [batch * heads, chars, head_dim]);
+            }
             let mixed = p.swap_axes(mixed, [1, count, heads * head_dim]);
-            let mixed = p.matmul(mixed, output, false);
+            let output = matrix(p, heads * head_dim, dim);
+            let mixed = p.matmul(mixed, output, !is_tiny);
             x = p.add(x, mixed);
 
             let h = norm(p, x);
-            let gate = (!is_tiny).then(|| p.weight([1, dim, hidden]));
-            let (up, down) = (p.weight([1, dim, hidden]), p.weight([1, hidden, dim]));
-            let mut wide = p.matmul(h, up, false);
-            if let Some(gate) = gate {
-                let open = p.matmul(h, gate, false);
-                let open = p.silu(open);
-                wide = p.mul(open, wide);
+            let wide = if is_tiny {
+                let up = matrix(p, dim, hidden);
+                let up = p.matmul(h, up, false);
+                p.relu(up)
             } else {
-                wide = p.relu(wide);
-            }
-            let h = p.matmul(wide, down, false);
+                let gate = matrix(p, dim, hidden);
+                let gate = p.matmul(h, gate, true);
+                let gate = p.silu(gate);
+                let up = matrix(p, dim, hidden);
+                let up = p.matmul(h, up, true);
+                p.multiply(up, gate)
+            };
+            let down = matrix(p, hidden, dim);
+            let h = p.matmul(wide, down, !is_tiny);
             x = p.add(x, h);
         }
         let x = norm(p, x);
@@ -214,10 +259,10 @@ impl Shape {
 
     /// Bytes no rewrite can avoid, however well commands are merged: what has to outlive the
     /// step lies in memory. Everything else could, in theory, stay on the chip.
-    pub fn floor_bytes(&self, work: Work, parameters: usize) -> usize {
+    pub fn floor_bytes(&self, work: Work, weights: usize) -> usize {
         if work.train {
             // Weights and two running averages, each read once and written once.
-            return 6 * parameters * self.width;
+            return 6 * weights;
         }
         // A table that is only looked up gives one row per character, not all of itself.
         let mut looked_up = if self.tied { 0 } else { self.vocab };
@@ -225,8 +270,8 @@ impl Shape {
             looked_up += context;
         }
         let rows = if looked_up > 0 { work.chars } else { 0 };
-        let weights = parameters - looked_up * self.dim + rows * self.dim;
+        let weights = weights - (looked_up - rows) * self.numbers.row(self.dim);
         let cache = 2 * self.layers * self.key_heads * self.head_dim * (work.past + work.chars);
-        (weights + cache) * self.width
+        weights + cache * self.numbers.width()
     }
 }

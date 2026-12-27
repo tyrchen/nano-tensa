@@ -19,14 +19,15 @@ impl Speed {
     }
 }
 
-/// Repeat `work`, drop the warm-up runs, and turn GPU seconds into GFLOPS.
-fn measure(gpu: &Gpu, operations: f64, work: impl Fn()) -> Vec<f64> {
+/// Repeat `work`, drop the warm-up runs, and return billions of `amount` per GPU second, from slow to
+/// fast: GFLOPS if the amount is operations, GB/s if it is bytes.
+pub fn measure(gpu: &Gpu, amount: f64, work: impl Fn()) -> Vec<f64> {
     let once = || {
         gpu.wait();
         gpu.seconds.set(0.0);
         work();
         gpu.wait();
-        operations / gpu.seconds.get() / 1e9
+        amount / gpu.seconds.get() / 1e9
     };
     let mut speeds: Vec<f64> = (0..WARM_UP + RUNS).map(|_| once()).skip(WARM_UP).collect();
     speeds.sort_by(f64::total_cmp);

@@ -99,7 +99,7 @@ impl Config {
     }
 
     /// Read the `config.json` of an open model.
-    fn open(path: &str) -> Result<Config, Box<dyn Error>> {
+    pub fn open(path: &str) -> Result<Config, Box<dyn Error>> {
         let json = Json::parse(&fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)?;
         let number = |name: &str| json[name].number().ok_or(format!("{path}: no {name}"));
         let size = |name: &str| number(name).map(|n| n as usize);

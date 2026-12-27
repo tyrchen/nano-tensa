@@ -4,12 +4,14 @@
 //! `model` (the Transformer), `data`, `train`, `write`, `bench`.
 //!
 //! An open model needs four more: `json`, `weights` (its file), `words` (its tokenizer), `chat`.
+//! `limits` says how fast a model could possibly write on this chip.
 
 pub mod bench;
 pub mod chat;
 pub mod data;
 pub mod gpu;
 pub mod json;
+pub mod limits;
 pub mod model;
 pub mod tape;
 pub mod train;

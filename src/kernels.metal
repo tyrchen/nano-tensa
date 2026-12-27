@@ -234,3 +234,16 @@ kernel void ceiling(device float* out, constant uint& rounds, uint i [[thread_po
     for (uint j = 0; j < 8; j++) sum += x[j];
     out[i] = sum.x + sum.y + sum.z + sum.w;
 }
+
+// Nothing but reading. 32 threads walk side by side along a stretch of memory that is theirs alone,
+// 4 KB a step: each thread takes 8 times 4 numbers. The sum is written down, or the compiler would
+// see that nobody needs the numbers and leave the reading out.
+kernel void read_through(device const float4* x, device float4* out, constant uint& steps,
+                         uint i [[thread_position_in_grid]]) {
+    uint start = i / 32 * steps * 256 + i % 32;
+    float4 sum = 0;
+    for (uint s = 0; s < steps; s++) {
+        for (uint j = 0; j < 8; j++) sum += x[start + s * 256 + j * 32];
+    }
+    out[i] = sum;
+}

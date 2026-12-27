@@ -2,11 +2,13 @@
 //! Objective-C lets a program replace a method while it runs. We put our own function in front
 //! of four methods, note what passes, and hand the call on. The engine itself is unchanged.
 
+use crate::paper::Command;
 use nano_tensa::gpu::Gpu;
+use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::sel;
 use objc2_metal::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::mem::{take, transmute};
 use std::sync::OnceLock;
@@ -16,14 +18,20 @@ use std::sync::OnceLock;
 pub struct Seen {
     pub kernel: &'static str,
     pub grid: [usize; 3],
+    /// Threads in a threadgroup.
+    #[allow(dead_code)] // only examples/gap sends the command again
+    pub group: [usize; 3],
     pub buffers: Vec<usize>,
     pub params: Vec<u32>,
+    /// The blocks of memory themselves, if `watch_and_hold` asked for them.
+    pub held: Vec<Retained<AnyObject>>,
     pipeline: usize,
 }
 
 thread_local! {
     static NOW: RefCell<Seen> = RefCell::default();
     static LOG: RefCell<Vec<Seen>> = RefCell::default();
+    static HOLD: Cell<bool> = Cell::default();
 }
 static ORIGINAL: OnceLock<[Imp; 4]> = OnceLock::new();
 
@@ -40,7 +48,11 @@ unsafe extern "C-unwind" fn set_pipeline(this: Object, sel: Sel, pipeline: Objec
 
 unsafe extern "C-unwind" fn set_buffer(this: Object, sel: Sel, buffer: Object, offset: usize, at: usize) {
     let length: usize = unsafe { objc2::msg_send![buffer, length] };
-    NOW.with_borrow_mut(|now| now.buffers.push(length));
+    let held = if HOLD.get() { unsafe { Retained::retain(buffer) } } else { None };
+    NOW.with_borrow_mut(|now| {
+        now.buffers.push(length);
+        now.held.extend(held);
+    });
     unsafe { transmute::<Imp, SetBuffer>(ORIGINAL.get().unwrap()[1])(this, sel, buffer, offset, at) }
 }
 
@@ -51,7 +63,8 @@ unsafe extern "C-unwind" fn set_bytes(this: Object, sel: Sel, bytes: *const u32,
 }
 
 unsafe extern "C-unwind" fn dispatch(this: Object, sel: Sel, grid: MTLSize, group: MTLSize) {
-    let seen = Seen { grid: [grid.width, grid.height, grid.depth], ..NOW.take() };
+    let sizes = |size: MTLSize| [size.width, size.height, size.depth];
+    let seen = Seen { grid: sizes(grid), group: sizes(group), ..NOW.take() };
     LOG.with_borrow_mut(|log| log.push(seen));
     unsafe { transmute::<Imp, Dispatch>(ORIGINAL.get().unwrap()[3])(this, sel, grid, group) }
 }
@@ -94,6 +107,11 @@ impl Spy {
             ("embed", 3),
             ("embed_back", 3),
             ("adamw", 4),
+            ("silu", 2),
+            ("silu_back", 3),
+            ("multiply", 3),
+            ("multiply_back", 3),
+            ("rotate", 3),
         ];
         let scraps: Vec<_> = (0..4).map(|_| gpu.tensor(&[0.0; 64], [1, 1, 64])).collect();
         for (name, tensors) in kernels {
@@ -112,4 +130,29 @@ impl Spy {
         log.iter_mut().for_each(|seen| seen.kernel = self.names[&seen.pipeline]);
         log
     }
+
+    /// The same, and keep hold of the memory, so that the commands can be sent again later.
+    #[allow(dead_code)] // only examples/gap sends them again
+    pub fn watch_and_hold(&self, work: impl FnOnce()) -> Vec<Seen> {
+        HOLD.set(true);
+        let seen = self.watch(work);
+        HOLD.set(false);
+        seen
+    }
+}
+
+/// Same kernels in the same order, the same threads, the same blocks of memory; and for every
+/// matmul the same multiplications, taken from the sizes the GPU was given. Returns their sum.
+pub fn compare(paper: &[Command], seen: &[Seen]) -> usize {
+    let mut products = 0;
+    for (i, (p, s)) in paper.iter().zip(seen).enumerate() {
+        assert_eq!((p.kernel, p.grid, &p.buffers), (s.kernel, s.grid, &s.buffers), "command {i}");
+        if s.kernel.starts_with("matmul") {
+            let [rows, cols, inner] = [0, 1, 2].map(|n| s.params[n] as usize);
+            assert_eq!(p.multiplications, s.grid[2] * rows * cols * inner, "command {i}");
+            products += p.multiplications;
+        }
+    }
+    assert_eq!(paper.len(), seen.len());
+    products
 }

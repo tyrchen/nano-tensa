@@ -2,10 +2,13 @@
 //! computation runs, how many multiplications it takes, and how many bytes it moves, for one
 //! training step and for writing one character. Then divide by the two limits of the chip.
 //!
-//!   cargo run --release --example count -- [config.json ...] --gflops 7205.2 --gbs 307
+//!   cargo run --release --example count -- [config.json ...] --gflops 7813.7 --gbs 291.4
 //!
+//! A model that this engine can run is counted three times: as the engine keeps it (FP32), as its file
+//! keeps it (BF16), and in 4 bits.
 //! The limits count as provisional until they have been measured: add --measured then.
-//! The counts of the tiny engine are checked against what it really sends to the GPU.
+//! The counts are checked against what the engine really sends to the GPU: for the tiny model, and for a
+//! small model with the parts of Qwen3. examples/gap checks the real Qwen3-0.6B in the same way.
 //! Writes film/count.json.
 
 mod model;
@@ -15,11 +18,12 @@ mod spy;
 use model::{Family, Shape, Work};
 use nano_tensa::data::{END, Vocab, load_poems};
 use nano_tensa::gpu::Gpu;
+use nano_tensa::limits;
 use nano_tensa::model::{CONFIG, Model};
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{AdamW, BATCH, SEED, forward_loss};
-use paper::{Command, Paper};
-use spy::{Seen, Spy};
+use paper::{Command, Numbers, Paper};
+use spy::{Seen, Spy, compare};
 
 /// How many characters are already there when the next one is written.
 const TINY_PAST: usize = 32;
@@ -99,16 +103,27 @@ fn main() -> std::io::Result<()> {
     let tiny = model::tiny();
     let step = Work { batch: BATCH, chars: CONFIG.context, past: 0, train: true };
     let next = Work { batch: 1, chars: 1, past: TINY_PAST, train: false };
-    let check = check(&tiny, step, next);
+    let check = format!("{},\n{}", check(&tiny, step, next), check_open());
     let mut models = vec![report(&tiny, step, next, None, limits.as_ref())];
     let mut refused = vec![];
     for config in &configs {
         match model::load(config) {
             Ok(shape) => {
-                let on_disk = model::bytes_on_disk(config, shape.tied)?;
+                let on_disk = Some(model::bytes_on_disk(config, shape.tied)?).filter(|&bytes| bytes > 0);
                 let step = Work { batch: 1, chars: LARGE_PAST, past: 0, train: true };
                 let next = Work { batch: 1, chars: 1, past: LARGE_PAST, train: false };
-                models.push(report(&shape, step, next, Some(on_disk), limits.as_ref()));
+                if shape.engine_runs_it() {
+                    for numbers in [Numbers::Fp32, Numbers::FourBit] {
+                        models.push(report(
+                            &Shape { numbers, ..shape.clone() },
+                            step,
+                            next,
+                            None,
+                            limits.as_ref(),
+                        ));
+                    }
+                }
+                models.push(report(&shape, step, next, on_disk, limits.as_ref()));
             }
             Err(reason) => {
                 let name = config.split('/').find_map(|part| part.strip_prefix("models--")).unwrap_or(config);
@@ -127,7 +142,7 @@ fn main() -> std::io::Result<()> {
     std::fs::write(
         "film/count.json",
         format!(
-            "{{\"limits\":{limits},\n\"check\":{check},\n\"models\":[\n{}\n],\n\"refused\":[{}]}}\n",
+            "{{\"limits\":{limits},\n\"check\":{{{check}}},\n\"models\":[\n{}\n],\n\"refused\":[{}]}}\n",
             models.join(",\n"),
             refused.join(",")
         ),
@@ -161,46 +176,74 @@ fn check(shape: &Shape, step: Work, next: Work) -> String {
         model.forward(&mut Tape::new(&gpu), &new, 1, Some(&mut cache));
         gpu.wait();
     });
-    let row = |name, work, seen: &[Seen]| {
-        let paper = shape.run(work);
-        let products = compare(&paper.commands, seen);
-        println!("{name}: 纸上 {} 条,引擎真正发出 {} 条,逐条一致", paper.commands.len(), seen.len());
-        format!(
-            r#""{name}":{{"commands_on_paper":{},"commands_sent":{},"matmuls_sent":{},"matmul_multiplications_sent":{products},"identical":true}}"#,
-            paper.commands.len(),
-            seen.len(),
-            seen.iter().filter(|s| s.kernel.starts_with("matmul")).count(),
-        )
-    };
-    format!("{{{},\n{}}}", row("train_step", step, &trained), row("next_character", next, &written))
+    let train = checked("train_step", &shape.run(step), &trained);
+    format!("{train},\n{}", checked("next_character", &shape.run(next), &written))
 }
 
-/// Same kernels in the same order, the same threads, the same blocks of memory; and for every
-/// matmul the same multiplications, taken from the sizes the GPU was given. Returns their sum.
-fn compare(paper: &[Command], seen: &[Seen]) -> usize {
-    let mut products = 0;
-    for (i, (p, s)) in paper.iter().zip(seen).enumerate() {
-        assert_eq!((p.kernel, p.grid, &p.buffers), (s.kernel, s.grid, &s.buffers), "command {i}");
-        if s.kernel.starts_with("matmul") {
-            let [rows, cols, inner] = [0, 1, 2].map(|n| s.params[n] as usize);
-            assert_eq!(p.multiplications, s.grid[2] * rows * cols * inner, "command {i}");
-            products += p.multiplications;
-        }
-    }
-    assert_eq!(paper.len(), seen.len());
-    products
+/// The same for the parts of Qwen3. The sizes are small and all different; four heads share two keys.
+fn check_open() -> String {
+    let shape = Shape {
+        name: "small-qwen3".into(),
+        vocab: 96,
+        dim: 32,
+        layers: 2,
+        heads: 4,
+        key_heads: 2,
+        head_dim: 12,
+        hidden: 48,
+        family: Family::Qwen3,
+        ..model::tiny()
+    };
+    let gpu = Gpu::new();
+    let spy = Spy::new(&gpu);
+    let model = Model::new(&gpu, shape.engine_config().unwrap(), SEED);
+    let mut optimizer = AdamW::new(&gpu, &model);
+    let text = |count: usize| (0..count as u32).map(|i| i * 7 % 96).collect::<Vec<u32>>();
+    let trained = spy.watch(|| {
+        let mut tape = Tape::new(&gpu);
+        let scores = model.forward(&mut tape, &gpu.ids(&text(16)), 1, None);
+        let loss = tape.cross_entropy(scores, &gpu.ids(&text(16)));
+        let seed = tape.value(loss);
+        tape.backward(loss, seed);
+        optimizer.step(&tape, &model, 1e-3, 16);
+        gpu.wait();
+    });
+    let step = Work { batch: 1, chars: 16, past: 0, train: true };
+    let mut rows = vec![checked("small_qwen3_train_step", &shape.run(step), &trained)];
+    let mut cache = vec![None; shape.layers];
+    model.forward(&mut Tape::new(&gpu), &gpu.ids(&text(7)), 1, Some(&mut cache));
+    let written = spy.watch(|| {
+        model.forward(&mut Tape::new(&gpu), &gpu.ids(&text(1)), 1, Some(&mut cache));
+        gpu.wait();
+    });
+    let next = Work { batch: 1, chars: 1, past: 7, train: false };
+    rows.push(checked("small_qwen3_next_token", &shape.run(next), &written));
+    rows.join(",\n")
+}
+
+fn checked(name: &str, paper: &Paper, seen: &[Seen]) -> String {
+    let products = compare(&paper.commands, seen);
+    println!("{name}: 纸上 {} 条,引擎真正发出 {} 条,逐条一致", paper.commands.len(), seen.len());
+    format!(
+        r#""{name}":{{"commands_on_paper":{},"commands_sent":{},"matmuls_sent":{},"matmul_multiplications_sent":{products},"identical":true}}"#,
+        paper.commands.len(),
+        seen.len(),
+        seen.iter().filter(|s| s.kernel.starts_with("matmul")).count(),
+    )
 }
 
 // ---------- the tables ----------
 
 fn report(shape: &Shape, step: Work, next: Work, on_disk: Option<usize>, limits: Option<&Limits>) -> String {
-    let (train, write) = (shape.run(step), shape.run(next));
-    let parameters = train.parameters();
-    println!("\n{}: {parameters} 个参数, {} 字节", shape.name, parameters * shape.width);
-    if let Some(bytes) = on_disk {
-        assert_eq!(bytes, parameters * shape.width, "the files hold other weights than we counted");
+    let write = shape.run(next);
+    let (parameters, bytes) = (write.parameters(), write.weight_bytes());
+    println!("\n{} ({}): {parameters} 个参数, {bytes} 字节", shape.name, shape.numbers.name());
+    if let Some(on_disk) = on_disk {
+        assert_eq!(on_disk, bytes, "the files hold other weights than we counted");
         println!("和磁盘上的权重文件核对: 一字节不差");
     }
+    // Nobody trains the 4-bit numbers themselves.
+    let train = (shape.numbers != Numbers::FourBit).then(|| table(shape, step, &shape.run(step), limits));
     let family = match shape.family {
         Family::Tiny { .. } => "tiny",
         Family::Qwen2 => "qwen2",
@@ -208,7 +251,7 @@ fn report(shape: &Shape, step: Work, next: Work, on_disk: Option<usize>, limits:
     };
     format!(
         "{{\"model\":\"{}\",\"family\":\"{family}\",\"vocab\":{},\"dim\":{},\"layers\":{},\"heads\":{},\"key_heads\":{},\"head_dim\":{},\"hidden\":{},\n\
-         \"bytes_per_number\":{},\"tied\":{},\"parameters\":{parameters},\"weight_bytes\":{},\"weight_bytes_on_disk\":{},\n\
+         \"numbers\":\"{}\",\"bytes_per_number\":{},\"tied\":{},\"parameters\":{parameters},\"weight_bytes\":{},\"weight_bytes_on_disk\":{},\n\
          \"train_step\":{},\n\"next_character\":{}}}",
         shape.name,
         shape.vocab,
@@ -218,11 +261,12 @@ fn report(shape: &Shape, step: Work, next: Work, on_disk: Option<usize>, limits:
         shape.key_heads,
         shape.head_dim,
         shape.hidden,
-        shape.width,
+        shape.numbers.name(),
+        shape.numbers.width(),
         shape.tied,
-        parameters * shape.width,
+        bytes,
         on_disk.map_or("null".into(), |b| b.to_string()),
-        table(shape, step, &train, limits),
+        train.unwrap_or("null".into()),
         table(shape, next, &write, limits),
     )
 }
@@ -259,8 +303,19 @@ fn table(shape: &Shape, work: Work, paper: &Paper, limits: Option<&Limits>) -> S
     }
     let multiplications: usize = kinds.iter().map(|k| k.multiplications).sum();
     let bytes: usize = kinds.iter().map(|k| k.reads + k.writes).sum();
-    let floor = shape.floor_bytes(work, paper.parameters());
+    let floor = shape.floor_bytes(work, paper.weight_bytes());
     println!("{:>14} {:>5} {multiplications:>18} {bytes:>16}", "合计", paper.commands.len());
+    let short = (!train && shape.numbers != Numbers::FourBit).then(|| shape.engine_config()).flatten().map(
+        |config| {
+            let bits = 8 * shape.numbers.width();
+            let work = limits::one_token(&config, past, limits::Bits { weights: bits, cache: bits });
+            assert_eq!(work.bytes, floor, "src/limits.rs counts other bytes");
+            work.multiplications
+        },
+    );
+    if let Some(short) = short {
+        println!("{:>14} {:>5} {short:>18} {floor:>16}", "其中躲不掉的", "");
+    }
     let bound = limits.map_or("null".into(), |l| {
         let apart = kinds.iter().map(|k| k.seconds).sum::<f64>();
         let merged = l.seconds(multiplications, floor);
@@ -282,10 +337,11 @@ fn table(shape: &Shape, work: Work, paper: &Paper, limits: Option<&Limits>) -> S
         )
     });
     format!(
-        "{{\"batch\":{batch},\"characters\":{chars},\"already_there\":{past},\"commands\":{},\"kinds_of_computation\":{},\"multiplications\":{multiplications},\"bytes_moved\":{bytes},\"bytes_unavoidable\":{floor},\n\
+        "{{\"batch\":{batch},\"characters\":{chars},\"already_there\":{past},\"commands\":{},\"kinds_of_computation\":{},\"multiplications\":{multiplications},\"bytes_moved\":{bytes},\"bytes_unavoidable\":{floor},\"multiplications_in_src_limits\":{},\n\
          \"fastest\":{bound},\n\"kinds\":[\n{}\n]}}",
         paper.commands.len(),
         kinds.len(),
+        short.map_or("null".into(), |n| n.to_string()),
         rows.join(",\n")
     )
 }

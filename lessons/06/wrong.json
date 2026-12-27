@@ -1,0 +1,106 @@
+{
+ "start_files": {
+  "limits.rs": "src/limits.rs",
+  "limits.metal": "src/kernels.metal"
+ },
+ "wrong": [
+  {
+   "name": "bits are taken for bytes",
+   "file": "src/limits.rs",
+   "right": "bytes: inner * cols * bits / 8 }\n}",
+   "wrong": "bytes: inner * cols * bits }\n}",
+   "caught_by": "blank_1_a_small_product"
+  },
+  {
+   "name": "the weights are fetched again for every row",
+   "file": "src/limits.rs",
+   "right": "bytes: inner * cols * bits / 8 }\n}",
+   "wrong": "bytes: rows * inner * cols * bits / 8 }\n}",
+   "caught_by": "blank_1_more_rows_use_the_same_weights"
+  },
+  {
+   "name": "the table of tokens is counted twice, for reading in and for scoring",
+   "file": "src/limits.rs",
+   "right": "    let mut total = Work::default();\n",
+   "wrong": "    let mut total = product(1, config.vocab, config.dim, bits.weights);\n",
+   "caught_by": "blank_2_the_bytes_of_the_real_file"
+  },
+  {
+   "name": "the whole table of places is fetched",
+   "file": "src/limits.rs",
+   "right": "bytes: cols * bits.weights / 8 };",
+   "wrong": "bytes: rows * cols * bits.weights / 8 };",
+   "caught_by": "blank_2_the_small_model_looks_up_its_place"
+  },
+  {
+   "name": "every head has keys and values of its own",
+   "file": "src/limits.rs",
+   "right": "total.bytes += 2 * key_heads *",
+   "wrong": "total.bytes += 2 * config.heads *",
+   "caught_by": "blank_2_a_model_counted_by_hand"
+  },
+  {
+   "name": "heads that share keys also share the multiplications",
+   "file": "src/limits.rs",
+   "right": "total.multiplications += 2 * config.heads *",
+   "wrong": "total.multiplications += 2 * key_heads *",
+   "caught_by": "blank_2_a_model_counted_by_hand"
+  },
+  {
+   "name": "the cache is taken to be as fine as the weights",
+   "file": "src/limits.rs",
+   "right": "seen * bits.cache / 8",
+   "wrong": "seen * bits.weights / 8",
+   "caught_by": "blank_2_a_model_counted_by_hand"
+  },
+  {
+   "name": "the cache does not grow with the text",
+   "file": "src/limits.rs",
+   "right": "let seen = past + 1;",
+   "wrong": "let seen = 1;",
+   "caught_by": "blank_2_the_bytes_of_the_real_file"
+  },
+  {
+   "name": "only one chain is written down, so the compiler removes the other seven",
+   "file": "src/kernels.metal",
+   "right": "    for (uint j = 0; j < 8; j++) sum += x[j];\n    out[i] = sum.x",
+   "wrong": "    sum = x[0];\n    out[i] = sum.x",
+   "caught_by": "blank_3_matches_the_same_loop_on_the_cpu"
+  },
+  {
+   "name": "the sum is not written down, so the compiler removes the reading",
+   "file": "src/kernels.metal",
+   "right": "    out[i] = sum;\n}",
+   "wrong": "    out[i] = 0;\n}",
+   "caught_by": "blank_4_adds_up_every_number"
+  },
+  {
+   "name": "all groups of threads read the same stretch",
+   "file": "src/kernels.metal",
+   "right": "uint start = i / 32 * steps * 256 + i % 32;",
+   "wrong": "uint start = i % 32;",
+   "caught_by": "blank_4_reads_every_place_once"
+  },
+  {
+   "name": "a piece that fits into a cache is taken for memory",
+   "file": "src/limits.rs",
+   "right": "    1 << 30\n",
+   "wrong": "    64 << 20\n",
+   "caught_by": "blank_4_the_memory_does_not_fit_into_a_cache"
+  },
+  {
+   "name": "a multiply-add is counted as one here and as two in the limit",
+   "file": "src/limits.rs",
+   "right": "2.0 * work.multiplications as f64",
+   "wrong": "work.multiplications as f64",
+   "caught_by": "blank_5_a_multiplication_counts_as_two"
+  },
+  {
+   "name": "computing and moving are added up",
+   "file": "src/limits.rs",
+   "right": "computing.max(moving)",
+   "wrong": "computing + moving",
+   "caught_by": "blank_5_the_longer_one_decides"
+  }
+ ]
+}

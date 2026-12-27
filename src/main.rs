@@ -1,11 +1,11 @@
-//! The command line: train, write, bench.
+//! The command line: train, write, bench, limits, chat.
 
 use nano_tensa::data::{Rng, Vocab};
 use nano_tensa::gpu::Gpu;
 use nano_tensa::model::Model;
 use nano_tensa::train::TEMPERATURE;
 use nano_tensa::words::Words;
-use nano_tensa::{bench, chat, train, write};
+use nano_tensa::{bench, chat, limits, train, write};
 use std::error::Error;
 use std::io::{Write, stdout};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,6 +14,7 @@ const HELP: &str = "用法:
   nano-tensa train [步数]                  从头训练,模型存到 out/model.bin
   nano-tensa write [开头] [温度] [种子]    接着开头写一首诗
   nano-tensa bench                         测矩阵乘法的速度
+  nano-tensa limits [模型文件夹]           这块芯片上最快能跑多快,离它还有多远
   nano-tensa chat <模型文件夹> [种子]      和一个公开模型聊天";
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -34,6 +35,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             chat::chat(&gpu, &words, &model, arg(2).map_or(Ok(1), str::parse)?)?;
         }
         Some("bench") => bench::bench(&Gpu::new()),
+        Some("limits") => limits::limits(&Gpu::new(), arg(1))?,
         _ => println!("{HELP}"),
     }
     Ok(())
