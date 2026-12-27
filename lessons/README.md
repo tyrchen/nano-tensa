@@ -8,7 +8,7 @@ cargo run  --release --example lesson-02                       # 用你写的零
 cargo test --release --example lesson-02 --features solution   # 换成参考答案,全部通过
 ```
 
-先读那一集文件夹里的 `TASK.md`。可以自己写,也可以把它交给 AI。
+别的集把 `lesson-02` 换成那一集的号,比如 `lesson-03`。先读那一集文件夹里的 `TASK.md`。可以自己写,也可以把它交给 AI。
 
 ## 文件怎么放
 
@@ -18,7 +18,7 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 | --- | --- |
 | `TASK.md` | 任务说明:做什么、怎么算做完、小心什么 |
 | `main.rs` | 把引擎拼起来:这一集的文件用文件夹里的,其余的指向 `src/` |
-| `tape.rs`、`train.rs`、`*.metal` | 起点。`>>>` 和 `<<<` 之间是要你写的 |
+| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
 | `tests.rs` | 测试,先写好了 |
 | `wrong.json` | 几种常见的错,用来检查测试本身管不管用 |
 
