@@ -1,0 +1,37 @@
+{"date":"2026-12-27 10:49","machine":"Apple M5 Pro","macos":"27.0.1",
+"tokens":[
+{"weights":"FP32","rung":"as in episode 11","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"the memory is kept","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"no stop for new numbers","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"sent in pieces of 128","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"sent in pieces of 32","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"sent in pieces of 8","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"side by side","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"rounds and planned memory","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"played from a recording","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"FP32","rung":"two on their way","tokens":574,"as_the_reference":574,"as_in_episode_11":574},
+{"weights":"4 bit","rung":"as in episode 11","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"the memory is kept","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"no stop for new numbers","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"sent in pieces of 128","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"sent in pieces of 32","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"sent in pieces of 8","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"side by side","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"rounds and planned memory","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"played from a recording","tokens":574,"as_the_reference":53,"as_in_episode_11":565},
+{"weights":"4 bit","rung":"two on their way","tokens":574,"as_the_reference":53,"as_in_episode_11":565}
+],
+"training":[
+{"way":"Stops","gradients":310,"furthest":2.693736585872523e-4,"middle":3.82266178592049e-5},
+{"way":"Early","gradients":310,"furthest":2.693736585872523e-4,"middle":3.82266178592049e-5},
+{"way":"SideBySide","gradients":310,"furthest":2.693736585872523e-4,"middle":3.82266178592049e-5},
+{"way":"Planned","gradients":310,"furthest":2.693736585872523e-4,"middle":3.82266178592049e-5},
+{"way":"played again","gradients":310,"furthest":2.693736585872523e-4,"middle":3.82266178592049e-5},
+{"way":"learner","step":0,"played":false,"loss":5.368022918701172,"reference":5.367998123168945},
+{"way":"learner","step":1,"played":true,"loss":1.3347709973653157,"reference":1.3349194526672363},
+{"way":"learner","step":2,"played":true,"loss":0.010227203369140625,"reference":0.010223583318293095},
+{"way":"learner","step":3,"played":true,"loss":0.00054931640625,"reference":0.0005481285625137389},
+{"way":"learner","step":4,"played":true,"loss":0.0004488627115885417,"reference":0.0004481189826037735},
+{"way":"learner","step":5,"played":true,"loss":0.0004564921061197917,"reference":0.00045564654283225536}
+]
+}

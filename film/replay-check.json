@@ -1,0 +1,15 @@
+{"date":"2026-12-27 11:16","machine":"Apple M5 Pro","macos":"27.0.1",
+"random_programs":100,"wrong":0,"planted":[
+{"mistake":"a missing barrier","programs":100,"noticed_from_the_addresses":100,"wrong_numbers":37},
+{"mistake":"a place given away one round too early","programs":100,"noticed_from_the_addresses":100,"wrong_numbers":92}
+],
+"two_commands":{"numbers":4194304,"wrong_with_the_barrier":0,"wrong_without":4194304},
+"played_carelessly":[
+{"mistake":"the position stays behind","played":80,"wrong":80,"first_wrong":1},
+{"mistake":"the angles are those of the recording","played":80,"wrong":54,"first_wrong":1},
+{"mistake":"the cache is full and it goes on","played":80,"wrong":26,"first_wrong":55}
+],
+"bytes_after_20_and_200_tokens":[1097728,1097728],
+"bytes_after_the_first_and_the_tenth_text":[1097728,1097728],
+"another_shape":{"the_check_says":"recorded for [1, 1, 1], not for [1, 1, 2]","right_if_ignored":false}
+}
