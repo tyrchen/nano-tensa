@@ -6,7 +6,8 @@
 //!   cargo run --release --example fuse -- step <folder>                     # a training step: film/fuse-step.json
 //!   sh examples/fuse/measure.sh <folder> <4-bit folder>                   # all of it, and the numbers of the episode
 //!
-//! Every time is kept in out/fuse once it was measured in a good moment, and starting again repeats only the others.
+//! With the word `now` it does not wait for a quiet GPU. Every time is kept in out/fuse once it was measured in a good
+//! moment, and starting again repeats only the others.
 //! After a change of a kernel, delete those files.
 
 mod bench;
@@ -70,8 +71,11 @@ type Block = fn(&Bench, &Limits) -> String;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    let words: Vec<&str> = words.iter().map(|word| word.as_str()).collect();
-    let chip = Chip::new(Quiet::new(Duration::from_secs(20 * 60), Duration::from_secs(6 * 3600), &[]));
+    let now = words.iter().any(|word| word == "now");
+    let words: Vec<&str> = words.iter().map(|word| word.as_str()).filter(|word| *word != "now").collect();
+    let minutes = if now { [0, 0] } else { [20, 360] };
+    let [patience, together] = minutes.map(|minutes| Duration::from_secs(60 * minutes));
+    let chip = Chip::new(Quiet::new(patience, together, &[]));
     match words[..] {
         ["check"] => {
             check::check();

@@ -463,8 +463,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             gpu.wait();
         });
         let products = if eleven {
-            // The same multiplications as on paper, whatever became of the small steps.
-            let on_paper: usize = paper.commands.iter().map(|c| c.multiplications).sum();
+            // The same products as on paper, whatever became of the small steps.
+            // Those of the small steps are not in the parameters of a command.
+            let big = paper.commands.iter().zip(&named).filter(|(_, name)| **name != "small");
+            let on_paper: usize = big.map(|(command, _)| command.multiplications).sum();
             (paper.commands, named) = as_sent(&seen, shape.vocab);
             let sent = paper.commands.iter().map(|c| c.multiplications).sum();
             assert_eq!(on_paper, sent, "the products are no longer those on paper");
