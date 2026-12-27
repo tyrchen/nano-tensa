@@ -325,9 +325,9 @@ fn shell(command: &str) -> String {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let folder = std::env::args().nth(1).ok_or("which model folder?")?;
-    let [now, seven, four, ten, eleven, fourteen] =
-        ["now", "7", "9", "10", "11", "14"].map(|wanted| std::env::args().skip(2).any(|word| word == wanted));
-    let eleven = eleven || fourteen;
+    let [now, seven, four, ten, eleven, fourteen, fifteen] = ["now", "7", "9", "10", "11", "14", "15"]
+        .map(|wanted| std::env::args().skip(2).any(|word| word == wanted));
+    let eleven = eleven || fourteen || fifteen; // for one person alone, episode 15 changes nothing
     let ten = ten || eleven;
     let seven = seven || four || ten; // what episode 7 chose is still there
     let lengths_wanted = if ten { &LENGTHS[..] } else { &LENGTHS[..UNTIL_9] };
@@ -594,6 +594,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         paper = on_paper(0).weight_bytes(),
         more = if seven {
             let episode = match (four, ten, eleven) {
+                _ if fifteen => 15,
                 (_, _, true) => 11,
                 (_, true, _) => 10,
                 (true, ..) => 9,
@@ -606,6 +607,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     let path = match (seven, four, ten) {
         _ if fourteen => "film/gap-14.json",
+        _ if fifteen && four => "film/gap-15-four.json",
+        _ if fifteen => "film/gap-15.json",
         _ if eleven && four => "film/gap-11-four.json",
         _ if eleven => "film/gap-11.json",
         (_, true, true) => "film/gap-10-four.json",

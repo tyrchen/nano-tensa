@@ -49,6 +49,7 @@ impl Machine {
         scheduler.learn(pass, |row, temperature, rng| self.choose(numbers[row], temperature, rng))
     }
 
+    #[allow(dead_code)] // only the tests let it run by itself
     pub fn step(&mut self, scheduler: &mut Scheduler) -> Vec<News> {
         let pass = scheduler.plan();
         let numbers = self.compute(&pass);

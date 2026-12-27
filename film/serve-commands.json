@@ -1,0 +1,13 @@
+{"model":"Qwen/Qwen3-0.6B","commands":[
+{"weights":"FP32","passes":[
+{"writing":1,"reading_64_tokens":0,"commands":426},
+{"writing":2,"reading_64_tokens":0,"commands":538},
+{"writing":8,"reading_64_tokens":0,"commands":538},
+{"writing":32,"reading_64_tokens":0,"commands":538},
+{"writing":8,"reading_64_tokens":1,"commands":566}]},
+{"weights":"4 bits","passes":[
+{"writing":1,"reading_64_tokens":0,"commands":426},
+{"writing":2,"reading_64_tokens":0,"commands":538},
+{"writing":8,"reading_64_tokens":0,"commands":538},
+{"writing":32,"reading_64_tokens":0,"commands":538},
+{"writing":8,"reading_64_tokens":1,"commands":566}]}]}

@@ -1,0 +1,10 @@
+{"model":"Qwen/Qwen3-0.6B","checked":[
+{"weights":"FP32","visitors":48,"same_answer":48,"tokens":4385,"tokens_before_parting":4385,"gave_memory_back":1,"places_compared":4385,"largest_difference_of_a_score":1.8882751e-4,"close_choices":0,"parted":[]},
+{"weights":"4 bits","visitors":48,"same_answer":48,"tokens":4385,"tokens_before_parting":4385,"gave_memory_back":2,"places_compared":4385,"largest_difference_of_a_score":1.039505e-4,"close_choices":2,"parted":[]}],
+"planted":[
+{"mistake":"读了别人的缓存:两个人的第一块弄反","wrong_on_paper":19,"of":48,"wrong_on_the_model":8,"of_the_first":16},
+{"mistake":"后来的人位置差一个","wrong_on_paper":44,"of":48,"wrong_on_the_model":14,"of_the_first":16},
+{"mistake":"开头的块还有人在用,就给了别人","wrong_on_paper":24,"of":48,"wrong_on_the_model":9,"of_the_first":16},
+{"mistake":"多收了一个猜错的","wrong_on_paper":46,"of":48,"wrong_on_the_model":14,"of_the_first":16},
+{"mistake":"两个人的分数拿反","wrong_on_paper":44,"of":48,"wrong_on_the_model":16,"of_the_first":16},
+{"mistake":"读长问题的时候漏了一个字","wrong_on_paper":26,"of":48,"wrong_on_the_model":8,"of_the_first":16}]}
