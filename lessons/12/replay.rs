@@ -36,6 +36,12 @@ fn is_written(kernel: &str, tensor: usize, count: usize) -> bool {
         "adamw" => tensor != 1,
         "cross_entropy" | "cross_entropy_row" => tensor + 2 >= count,
         "attend" | "attend_row" | "attend_back_q" | "attend_back_kv" => tensor + 2 >= count,
+        // mixed.rs: the gradient and the length of all are read, the weight, its averages and its copy written.
+        name if name.starts_with("adam_") => tensor >= 2,
+        // Each writes its own places in one row, so among themselves they only read. Whoever adds the row up counts
+        // as writing all of it: it waits for every one of them.
+        "squares" => false,
+        "total" => true,
         _ => tensor + 1 == count,
     }
 }

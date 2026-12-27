@@ -11,6 +11,7 @@
 //! `ahead` writes that way, `learner` trains that way. `timeline` notes who did what, and when.
 //! `limits` says how fast a model could possibly write on this chip.
 //! `four` squeezes the weights into 4 bits, so that there is less to move.
+//! `mixed` lets products read 16-bit numbers, and keeps 32 bits where numbers are added up.
 
 pub mod ahead;
 pub mod attention;
@@ -23,6 +24,7 @@ pub mod gpu;
 pub mod json;
 pub mod learner;
 pub mod limits;
+pub mod mixed;
 pub mod model;
 pub mod product;
 pub mod replay;

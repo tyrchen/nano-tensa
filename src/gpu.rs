@@ -73,13 +73,33 @@ impl Drop for Buffer {
     }
 }
 
+/// The two ways to keep a number in 16 bits, see mixed.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Narrow {
+    /// 8 bits for the exponent, 8 for the digits: the range of FP32, a third of the digits of FP16.
+    Bf16,
+    /// 5 bits for the exponent, 11 for the digits.
+    Fp16,
+}
+
+impl Narrow {
+    pub fn name(self) -> &'static str {
+        match self {
+            Narrow::Bf16 => "bf16",
+            Narrow::Fp16 => "fp16",
+        }
+    }
+}
+
 /// A stack of matrices: shape is [matrices, rows, columns], stored row by row.
 #[derive(Clone)]
 pub struct Tensor {
     buffer: Rc<Buffer>,
     pub shape: [usize; 3],
-    /// Weights in 4 bits, see four.rs. Every other tensor has 4 bytes for a number.
+    /// Weights in 4 bits, see four.rs.
     pub four: bool,
+    /// 2 bytes for a number, see mixed.rs. Every other tensor has 4.
+    pub narrow: Option<Narrow>,
 }
 
 impl Tensor {
@@ -117,13 +137,13 @@ impl Tensor {
 
     /// Numbers from one matrix of the stack to the next. More than rows x columns in a cache with room to grow.
     pub fn stride(&self) -> usize {
-        self.bytes() / 4 / self.shape[0]
+        self.bytes() / if self.narrow.is_some() { 2 } else { 4 } / self.shape[0]
     }
 
     /// The same numbers under another shape; nothing is copied.
     pub fn reshape(&self, shape: [usize; 3]) -> Tensor {
         assert_eq!(self.len(), shape.iter().product());
-        Tensor { buffer: self.buffer.clone(), shape, four: self.four }
+        Tensor { buffer: self.buffer.clone(), shape, ..self.clone() }
     }
 }
 
@@ -182,6 +202,11 @@ pub struct Gpu {
     pub compiling: Cell<f64>,
     /// Why the matrix units cannot be used, if they cannot.
     pub no_units: Option<String>,
+    /// Products on the matrix units read 16-bit copies of their inputs (mixed.rs). Off: everything FP32.
+    pub narrow: Cell<Option<Narrow>>,
+    /// Weights and the 16-bit copies that the optimizer keeps of them, and the copy made for the last product.
+    pub copies: RefCell<Vec<(Tensor, Tensor)>>,
+    last_narrowed: RefCell<Option<(Tensor, Tensor)>>,
 }
 
 /// See `Gpu::piece`.
@@ -251,11 +276,13 @@ impl Gpu {
         let mut kernels =
             compile(&[kernels, rows, include_str!("by_hand.metal"), include_str!("ahead.metal")].concat())
                 .expect("kernels");
-        let blocks = compile(blocks).and_then(|blocks| Ok((blocks, compile(many_rows)?)));
+        let blocks = compile(blocks)
+            .and_then(|blocks| Ok((blocks, compile(many_rows)?, compile(include_str!("mixed.metal"))?)));
         let no_units = blocks.as_ref().err().cloned();
-        let (blocks, many_rows) = blocks.unwrap_or_default();
+        let (blocks, many_rows, mixed) = blocks.unwrap_or_default();
         kernels.extend(blocks);
         kernels.extend(many_rows);
+        kernels.extend(mixed);
         let mut gpu = Gpu {
             kernels,
             queue: device.newCommandQueue().unwrap(),
@@ -276,6 +303,9 @@ impl Gpu {
             timeline: Timeline::default(),
             compiling: Cell::new(0.0),
             no_units,
+            narrow: Cell::new(None),
+            copies: RefCell::default(),
+            last_narrowed: RefCell::default(),
         };
         if gpu.no_units.is_none() {
             let fits = gpu.empty([1, 1, 1]);
@@ -293,6 +323,12 @@ impl Gpu {
         self.device.name().to_string()
     }
 
+    /// Put other kernels in place of some of the engine's. The examples plant mistakes this way.
+    pub fn replace_kernels(&mut self, source: &str) -> Result<(), String> {
+        self.kernels.extend(compile(&self.device, source)?);
+        Ok(())
+    }
+
     /// Bytes this program holds on the GPU, in use or waiting in the pool.
     pub fn memory(&self) -> usize {
         self.device.currentAllocatedSize()
@@ -306,7 +342,51 @@ impl Gpu {
 
     /// Memory for a tensor. Its content is whatever was there before.
     pub fn empty(&self, shape: [usize; 3]) -> Tensor {
-        Tensor { buffer: self.memory_of(shape.iter().product::<usize>() * 4), shape, four: false }
+        Tensor {
+            buffer: self.memory_of(shape.iter().product::<usize>() * 4),
+            shape,
+            four: false,
+            narrow: None,
+        }
+    }
+
+    /// The same with 2 bytes for a number.
+    pub fn empty_narrow(&self, shape: [usize; 3], kind: Narrow) -> Tensor {
+        let buffer = self.memory_of(shape.iter().product::<usize>() * 2);
+        Tensor { buffer, shape, four: false, narrow: Some(kind) }
+    }
+
+    /// A 16-bit copy, rounded to the nearest. `scale` multiplies every number first.
+    pub fn narrow_copy(&self, x: &Tensor, kind: Narrow, scale: f32) -> Tensor {
+        assert!(x.narrow.is_none() && !x.four && x.bytes() == 4 * x.len(), "only a plain row of floats");
+        let y = self.empty_narrow(x.shape, kind);
+        self.run(&format!("narrow_{}", kind.name()), &[x, &y], &[scale.to_bits()], [x.len(), 1, 1]);
+        y
+    }
+
+    /// The 16-bit copy of an input of a product: the one the optimizer keeps of a weight, the one made for the last
+    /// product (the three products of a question, a key and a value read the same row), or a new one.
+    fn narrowed(&self, x: &Tensor, kind: Narrow) -> Tensor {
+        if x.narrow.is_some() {
+            assert_eq!(x.narrow, Some(kind), "a product of BF16 and FP16");
+            return x.clone();
+        }
+        if let Some((_, copy)) = self.copies.borrow().iter().find(|(weight, _)| weight.is(x)) {
+            return copy.clone();
+        }
+        if let Some((from, copy)) = &*self.last_narrowed.borrow()
+            && from.is(x)
+        {
+            return copy.clone();
+        }
+        let copy = self.narrow_copy(x, kind, 1.0);
+        self.last_narrowed.replace(Some((x.clone(), copy.clone())));
+        copy
+    }
+
+    /// Let go of the copy made for the last product.
+    pub fn forget_narrowed(&self) {
+        self.last_narrowed.take();
     }
 
     fn memory_of(&self, bytes: usize) -> Rc<Buffer> {
@@ -334,7 +414,7 @@ impl Gpu {
 
     fn upload<T: Copy>(&self, data: &[T], shape: [usize; 3]) -> Tensor {
         assert!(size_of::<T>() == 4 && data.len() == shape.iter().product());
-        let tensor = Tensor { buffer: self.memory_to_fill(4 * data.len()), shape, four: false };
+        let tensor = Tensor { buffer: self.memory_to_fill(4 * data.len()), shape, four: false, narrow: None };
         let memory = tensor.buffer.raw().contents().cast::<T>();
         unsafe { memory.copy_from_nonoverlapping(NonNull::from(data).cast(), data.len()) };
         if let Some(uploads) = &mut *self.uploads.borrow_mut() {
@@ -353,7 +433,7 @@ impl Gpu {
         let buffer = self.memory_to_fill(data.len());
         let memory = buffer.raw().contents().cast::<u8>();
         unsafe { memory.copy_from_nonoverlapping(NonNull::from(data).cast(), data.len()) };
-        Tensor { buffer, shape, four: true }
+        Tensor { buffer, shape, four: true, narrow: None }
     }
 
     pub fn ids(&self, data: &[u32]) -> Tensor {
@@ -362,7 +442,7 @@ impl Gpu {
 
     /// Wait for the GPU, then copy a tensor back.
     pub fn read(&self, tensor: &Tensor) -> Vec<f32> {
-        assert!(!tensor.four, "4-bit weights are not a row of floats");
+        assert!(!tensor.four && tensor.narrow.is_none(), "4-bit and 16-bit numbers are not a row of floats");
         assert_eq!(tensor.bytes(), 4 * tensor.len(), "a cache with room to grow is not one row of floats");
         self.wait();
         self.look(tensor)
@@ -649,6 +729,19 @@ impl Gpu {
             return self.matmul(a, flip_a, &opened, flip_b);
         }
         let (mut kernel, grid) = choose(self.way.get(), self.no_units.is_none(), shape);
+        // Two 16-bit inputs, a 32-bit sum: where a product goes to the matrix units anyway, or was handed 16 bits.
+        let wanted = self.narrow.get().filter(|_| kernel == "matmul_blocks");
+        if let Some(kind) = a.narrow.or(b.narrow).or(wanted) {
+            assert!(self.no_units.is_none(), "16-bit products need the matrix units");
+            let (a, b) = (self.narrowed(a, kind), self.narrowed(b, kind));
+            let name = format!(
+                "product_{}{}",
+                kind.name(),
+                ["", "_a", "_b", "_ab"][flip_a as usize + 2 * flip_b as usize]
+            );
+            self.run(&name, &[&a, &b, &c], &params, shape.blocks());
+            return c;
+        }
         if kernel == "matmul_blocks" {
             // The matrix units want to know when they are compiled which matrix is flipped.
             kernel = [["matmul_blocks", "matmul_blocks_b"], ["matmul_blocks_a", "matmul_blocks_ab"]]
