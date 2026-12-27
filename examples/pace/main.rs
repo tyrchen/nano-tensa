@@ -30,14 +30,17 @@ mod idle;
 
 use chip::Chip;
 use idle::Quiet;
+use nano_tensa::ahead::{self, write_ahead};
 use nano_tensa::chat::page;
-use nano_tensa::data::{END, Rng, Vocab, load_poems};
-use nano_tensa::gpu::Gpu;
+use nano_tensa::data::{self, END, PADDING, Rng, Vocab, load_poems};
+use nano_tensa::gpu::{Gpu, Tensor};
+use nano_tensa::learner::Learner;
 use nano_tensa::model::{CONFIG, Model};
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{AdamW, BATCH, OPENING, SEED, TEMPERATURE, forward_loss, total};
 use nano_tensa::words::Words;
 use nano_tensa::write::{pick, sample, write};
+use std::collections::VecDeque;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -67,6 +70,42 @@ fn write_once(gpu: &Gpu, model: &Model, opening: &[u32]) -> f64 {
     clock.elapsed().as_secs_f64()
 }
 
+/// The same from a recording, as the engine writes since episode 12. The CPU still throws the dart.
+fn write_played(gpu: &Gpu, model: &Model, opening: &[u32]) -> f64 {
+    let clock = Instant::now();
+    let mut rng = Rng(SEED);
+    let opening = [&[END], opening].concat();
+    let choose = |scores: &[f32]| Some(sample(scores, TEMPERATURE, &mut rng));
+    assert_eq!(ahead::write(gpu, model, &opening, CHARACTERS, choose).len(), CHARACTERS);
+    clock.elapsed().as_secs_f64()
+}
+
+/// Seconds for one training step from a recording, with the next one on its way before the loss of the last is read.
+fn train_played(
+    gpu: &Gpu,
+    learner: &mut Learner,
+    steps: usize,
+    rate: f32,
+    lesson: impl Fn() -> (Tensor, Tensor, usize, usize),
+) -> f64 {
+    let clock = Instant::now();
+    let mut on_the_way = VecDeque::new();
+    let look = |(number, loss): (usize, Tensor)| {
+        gpu.finish(number);
+        assert!(gpu.look::<f32>(&loss).iter().all(|x| x.is_finite()));
+    };
+    for _ in 0..steps {
+        let (tokens, targets, batch, counted) = lesson();
+        let loss = learner.step(&tokens, &targets, batch, rate, counted);
+        on_the_way.push_back((gpu.commit(), loss));
+        if on_the_way.len() > 1 {
+            look(on_the_way.pop_front().unwrap());
+        }
+    }
+    on_the_way.into_iter().for_each(look);
+    clock.elapsed().as_secs_f64() / steps as f64
+}
+
 /// Seconds for one training step, from the average of ten.
 fn train_once(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, poems: &[&Vec<u32>]) -> f64 {
     let clock = Instant::now();
@@ -81,10 +120,15 @@ fn train_once(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, poems: &[&Vec<u32
     clock.elapsed().as_secs_f64() / STEPS as f64
 }
 
-/// Seconds to read the question and write 60 tokens, with the engine's own loop.
-fn write_open(gpu: &Gpu, model: &Model, question: &[u32]) -> f64 {
+/// Seconds to read the question and write 60 tokens, with the engine's own loop. Since episode 12 the GPU chooses the
+/// likeliest token by itself and goes on.
+fn write_open(gpu: &Gpu, model: &Model, question: &[u32], ahead: bool) -> f64 {
     let clock = Instant::now();
-    let written = write(gpu, model, question, CHARACTERS, |scores| Some(pick(scores, 0.0, &mut Rng(SEED))));
+    let written = if ahead {
+        write_ahead(gpu, model, question, CHARACTERS, |_| true)
+    } else {
+        write(gpu, model, question, CHARACTERS, |scores| Some(pick(scores, 0.0, &mut Rng(SEED))))
+    };
     assert_eq!(written.len(), CHARACTERS);
     clock.elapsed().as_secs_f64()
 }
@@ -114,6 +158,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut folders = args[1..].iter().filter(|a| !["save", "now"].contains(&a.as_str()));
     let (folder, squeezed) = (folders.next(), folders.next());
     let gpu = Gpu::new();
+    let ahead = episode >= 12;
     let has = |word: &str| args.iter().any(|a| a == word);
     let patience = if has("now") { Duration::ZERO } else { PATIENCE };
     let chip = Chip::new(Quiet::new(patience, 2 * patience, &[]));
@@ -157,7 +202,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             question.len()
         );
         what_trained = format!("\"texts\":1,\"tokens_each\":{TOKENS},\"steps_per_round\":1");
-        (writing, writing_good, writing_json) = measure(&mut || write_open(&gpu, &model, &question));
+        (writing, writing_good, writing_json) = measure(&mut || write_open(&gpu, &model, &question, ahead));
         // Training needs FP32. Only one of the two models is in memory at a time.
         let model = if squeezed.is_some() {
             drop(model);
@@ -166,8 +211,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             model
         };
-        let mut optimizer = AdamW::new(&gpu, &model);
-        (step, step_good, step_json) = measure(&mut || train_open(&gpu, &model, &mut optimizer, &text));
+        if ahead {
+            let mut learner = Learner::new(&gpu, &model);
+            let lesson = || (gpu.ids(&text[..TOKENS]), gpu.ids(&text[1..=TOKENS]), 1, TOKENS);
+            (step, step_good, step_json) = measure(&mut || train_played(&gpu, &mut learner, 1, 1e-5, lesson));
+        } else {
+            let mut optimizer = AdamW::new(&gpu, &model);
+            (step, step_good, step_json) = measure(&mut || train_open(&gpu, &model, &mut optimizer, &text));
+        }
     } else {
         let vocab = Vocab::load();
         let poems = load_poems("data/train.txt", &vocab);
@@ -178,9 +229,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         what_written = format!("\"characters\":{CHARACTERS}");
         what_trained =
             format!("\"poems\":{BATCH},\"characters_each\":{},\"steps_per_round\":{STEPS}", CONFIG.context);
-        (writing, writing_good, writing_json) = measure(&mut || write_once(&gpu, &model, &opening));
-        let mut optimizer = AdamW::new(&gpu, &model);
-        (step, step_good, step_json) = measure(&mut || train_once(&gpu, &model, &mut optimizer, &batch));
+        (writing, writing_good, writing_json) = measure(&mut || {
+            let write = if ahead { write_played } else { write_once };
+            write(&gpu, &model, &opening)
+        });
+        if ahead {
+            let mut learner = Learner::new(&gpu, &model);
+            let lesson = || {
+                let (tokens, targets) = data::batch(&batch, CONFIG.context);
+                let counted = targets.iter().filter(|&&target| target != PADDING).count();
+                (gpu.ids(&tokens), gpu.ids(&targets), BATCH, counted)
+            };
+            (step, step_good, step_json) =
+                measure(&mut || train_played(&gpu, &mut learner, STEPS, 1e-3, lesson));
+        } else {
+            let mut optimizer = AdamW::new(&gpu, &model);
+            (step, step_good, step_json) = measure(&mut || train_once(&gpu, &model, &mut optimizer, &batch));
+        }
     }
 
     let speed = CHARACTERS as f64 / writing;
