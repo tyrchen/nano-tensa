@@ -1,0 +1,23 @@
+{
+ "card": "Tesla T4",
+ "result": [
+  {"mistake": "nobody waits until the tile is complete", "noticed_on_the_card": true, "wrong_checks": 6, "right_checks": 9, "stopped": []},
+  {"mistake": "the next tile is written over this one before all have used it", "noticed_on_the_card": true, "wrong_checks": 3, "right_checks": 12, "stopped": []},
+  {"mistake": "A and B change places in the tile", "noticed_on_the_card": true, "wrong_checks": 6, "right_checks": 9, "stopped": []},
+  {"mistake": "no spare room: right numbers, but eight rows queue for one bank", "noticed_on_the_card": false, "wrong_checks": 0, "right_checks": 15, "stopped": []},
+  {"mistake": "spare room of 128 bytes in all: the same bank again", "noticed_on_the_card": true, "wrong_checks": 0, "right_checks": 3, "stopped": ["/content/colt/jobs/ef75dab3/nano/out/lesson-check/examples/cuda/product.h:169: invalid argument"]},
+  {"mistake": "spare room of 8 bytes, but ldmatrix wants multiples of 16", "noticed_on_the_card": true, "wrong_checks": 0, "right_checks": 2, "stopped": ["/content/colt/jobs/ef75dab3/nano/out/lesson-check/examples/cuda/common.h:64: misaligned address"]},
+  {"mistake": "B begins where A would end without spare room", "noticed_on_the_card": true, "wrong_checks": 6, "right_checks": 9, "stopped": []},
+  {"mistake": "the rows of B are laid down as far apart as those of A", "noticed_on_the_card": true, "wrong_checks": 6, "right_checks": 9, "stopped": []},
+  {"mistake": "B is not turned over on its way into the registers", "noticed_on_the_card": true, "wrong_checks": 6, "right_checks": 9, "stopped": []},
+  {"mistake": "all four matrices of A come from the same eight rows", "noticed_on_the_card": true, "wrong_checks": 6, "right_checks": 9, "stopped": []},
+  {"mistake": "B always comes from the first eight rows of the tile", "noticed_on_the_card": true, "wrong_checks": 6, "right_checks": 9, "stopped": []},
+  {"mistake": "a small matrix of A is one register, not two", "noticed_on_the_card": true, "wrong_checks": 6, "right_checks": 9, "stopped": []},
+  {"mistake": "nobody waits before a buffer is used", "noticed_on_the_card": true, "wrong_checks": 3, "right_checks": 12, "stopped": []},
+  {"mistake": "the next tile lands in the buffer that is in use", "noticed_on_the_card": true, "wrong_checks": 3, "right_checks": 12, "stopped": []},
+  {"mistake": "the next tile sets off after the multiplication: right numbers, but no pipeline", "noticed_on_the_card": false, "wrong_checks": 0, "right_checks": 15, "stopped": []},
+  {"mistake": "after the last tile one more sets off, from outside of A", "noticed_on_the_card": false, "wrong_checks": 0, "right_checks": 15, "stopped": []},
+  {"mistake": "a small product goes to the Tensor Cores: right numbers, but slow", "noticed_on_the_card": false, "wrong_checks": 0, "right_checks": 15, "stopped": []},
+  {"mistake": "the kernel without a pipeline is chosen: right numbers, but slower", "noticed_on_the_card": false, "wrong_checks": 0, "right_checks": 15, "stopped": []}
+ ]
+}
