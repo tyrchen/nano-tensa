@@ -140,6 +140,9 @@ def main():
             ok = run([f"{build}/{name}", "measure", raw, *(["quick"] if options.quick else [])])[0]
             sampled = sampler.stop()
             result = json.load(open(raw)) if ok else None
+            if result and any(row.get("timed_result_checked") is False for row in result):
+                print(f"{name}: a timed result was wrong", flush=True)
+                ok = False
         if not ok:
             failed.append(name)
         files = [source] + sorted(glob.glob(HERE + "/*.h"))
@@ -152,7 +155,7 @@ def main():
             "sources_sha256": {os.path.basename(f): hashlib.sha256(open(f, "rb").read()).hexdigest() for f in files},
             "commands": commands,
             "published": {"fp16_tensor_tflops_without_sparsity": tensor, "fp32_tflops": single, "memory_gb_per_s": moving, "pages": pages},
-            "warm_up_runs": 5, "checks": checks, "result": result, "sampled": sampled,
+            "warm_up": "5 runs or more, until 0.3 s of work is done", "checks": checks, "result": result, "sampled": sampled,
         }
         lines = json.dumps({k: v for k, v in record.items() if k not in ("result", "sampled")}, ensure_ascii=False, indent=1)
         rows = ",\n".join("  " + json.dumps(r) for r in result or [])

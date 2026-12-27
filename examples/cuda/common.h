@@ -68,6 +68,7 @@ template <typename T> std::vector<T> from_gpu(const T* p, size_t count) {
 // ---------- time ----------
 
 constexpr int WARM_UP = 5, RUNS = 15;
+constexpr double WARM_UP_MS = 300; // at least this long too, so that the card has left its resting clock
 
 // Milliseconds between two marks that the GPU itself makes in its queue, before and after the work.
 // Short work is queued `repeat` times. The queue is held back until all of it is there, so the time
@@ -93,8 +94,11 @@ inline double gpu_ms(const std::function<void()>& work, int repeat = 1) {
 }
 
 inline std::vector<double> measure(const std::function<void()>& work, int runs = RUNS) {
-    double once = gpu_ms(work);
-    for (int i = 1; i < WARM_UP; i++) once = std::min(once, gpu_ms(work));
+    double once = 1e30, spent = 0;
+    for (int i = 0; i < WARM_UP || (spent < WARM_UP_MS && i < 2000); i++) {
+        double ms = gpu_ms(work);
+        once = std::min(once, ms), spent += ms;
+    }
     int repeat = std::min(100, std::max(1, int(std::ceil(2 / std::max(once, 0.001))))); // at least 2 ms
     std::vector<double> ms;
     for (int i = 0; i < runs; i++) ms.push_back(gpu_ms(work, repeat));

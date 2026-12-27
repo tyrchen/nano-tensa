@@ -37,9 +37,17 @@ __device__ float warp_sum(float x) {
     return x;
 }
 
+// Which column does the j-th weight of the i-th 16 bytes of a row belong to? In PLAIN order they follow one
+// another. But then the threads of a warp need numbers of x that lie far apart, in up to 32 different cache
+// lines at once. In the other order, the first 4 weights of all 32 threads take 128 neighbouring columns,
+// the next 4 the 128 after that, and x too is read side by side.
+template <class F, bool PLAIN> __host__ __device__ __forceinline__ int column(int i, int j) {
+    return PLAIN ? i * F::EACH + j : i / 32 * 32 * F::EACH + j / 4 * 128 + i % 32 * 4 + j % 4;
+}
+
 // One warp per row. Its 32 threads read the row side by side, 512 bytes at a time, and open the
 // weights right in their registers. PEOPLE vectors x lie one after another.
-template <class F, int PEOPLE>
+template <class F, int PEOPLE, bool PLAIN>
 __global__ void matvec(const uint4* weights, const half* scales, const float* x, float* y, int rows, int cols) {
     int row = blockIdx.x * (blockDim.x / 32) + threadIdx.x / 32, lane = threadIdx.x % 32;
     size_t first = (size_t)row * (cols / F::EACH);
@@ -49,10 +57,9 @@ __global__ void matvec(const uint4* weights, const half* scales, const float* x,
         F::open(weights[first + i], F::EACH == 32 ? scales[first + i] : half(), w);
 #pragma unroll
         for (int p = 0; p < PEOPLE; p++) {
-            const float4* mine = (const float4*)(x + p * cols + i * F::EACH);
 #pragma unroll
             for (int j = 0; j < F::EACH; j += 4) {
-                float4 v = mine[j / 4];
+                float4 v = *(const float4*)(x + p * cols + column<F, PLAIN>(i, j));
                 sum[p] += w[j] * v.x + w[j + 1] * v.y + w[j + 2] * v.z + w[j + 3] * v.w;
             }
         }
@@ -108,10 +115,10 @@ template <class F> struct Matrix {
     }
     ~Matrix() { cudaFree(weights); cudaFree(scales); cudaFree(x); cudaFree(y); }
 
-    template <int PEOPLE> void run() { matvec<F, PEOPLE><<<rows / 8, 256>>>(weights, scales, x, y, rows, COLS); }
+    template <int PEOPLE, bool PLAIN> void run() { matvec<F, PEOPLE, PLAIN><<<rows / 8, 256>>>(weights, scales, x, y, rows, COLS); }
 
     // The plain loop on the CPU, for `some` rows spread over the matrix (or all) and every person.
-    bool agrees(int people, int some) {
+    template <bool PLAIN> bool agrees(int people, int some) {
         auto got = from_gpu(y, (size_t)rows * people);
         for (int s = 0; s < some; s++) {
             int row = some == rows ? s : mix(s + 9) % rows;
@@ -122,7 +129,7 @@ template <class F> struct Matrix {
                     unsigned long long at = (unsigned long long)row * (COLS / F::EACH) + i;
                     F::open(raw<F>(at), scale(at), w);
                     for (int j = 0; j < F::EACH; j++) {
-                        double t = (double)w[j] * vectors[(size_t)p * COLS + i * F::EACH + j];
+                        double t = (double)w[j] * vectors[(size_t)p * COLS + column<F, PLAIN>(i, j)];
                         sum += t, size += std::abs(t);
                     }
                 }
@@ -133,25 +140,28 @@ template <class F> struct Matrix {
     }
 };
 
-template <class F, int PEOPLE> void check(Checks& checks) {
+template <class F, int PEOPLE, bool PLAIN = false> void check(Checks& checks) {
     Matrix<F> m(64);
-    m.template run<PEOPLE>();
-    checks.see(std::string("matvec ") + F::NAME + " for " + std::to_string(PEOPLE), m.agrees(PEOPLE, 64));
+    m.template run<PEOPLE, PLAIN>();
+    checks.see(std::string("matvec ") + F::NAME + (PLAIN ? " in plain order" : "") + " for " + std::to_string(PEOPLE),
+               m.template agrees<PLAIN>(PEOPLE, 64));
 }
 
-template <class F, int PEOPLE> void time(Report& report, Matrix<F>& m) {
-    auto ms = measure([&] { m.template run<PEOPLE>(); });
+template <class F, int PEOPLE, bool PLAIN = false> void time(Report& report, Matrix<F>& m) {
+    auto ms = measure([&] { m.template run<PEOPLE, PLAIN>(); });
     double t = median(ms) / 1e3, bytes = m.bytes(), weights = (double)m.rows * COLS;
-    report.add(Row().text("what", "matvec").text("weights", F::NAME).num("people", PEOPLE).num("rows", m.rows).num("cols", COLS)
+    report.add(Row().text("what", "matvec").text("weights", F::NAME).text("order", PLAIN ? "plain" : "as read").num("people", PEOPLE).num("rows", m.rows).num("cols", COLS)
                    .num("weight_bytes", bytes).num("bits_per_weight", bytes * 8 / weights)
                    .num("billion_weights_per_s", weights / t / 1e9).num("gflops", 2 * weights * PEOPLE / t / 1e9)
                    .num("vectors_per_s", PEOPLE / t)
-                   .put("timed_result_checked", m.agrees(PEOPLE, 16) ? "true" : "false")
+                   .put("timed_result_checked", m.template agrees<PLAIN>(PEOPLE, 16) ? "true" : "false")
                    .speed(ms, bytes, "gb_per_s"));
 }
 
 template <class F> void time_all(Report& report, size_t bytes) {
     Matrix<F> m(int(bytes / 16 / (COLS / F::EACH)));
+    if (F::EACH > 4) time<F, 1, true>(report, m); // for 4 weights the two orders are the same
+    if (F::EACH > 4) time<F, 16, true>(report, m);
     time<F, 1>(report, m);
     time<F, 2>(report, m);
     time<F, 4>(report, m);
@@ -173,7 +183,7 @@ int main(int argc, char** argv) {
     }
     Checks checks;
     check<Full, 1>(checks); check<Full, 64>(checks);
-    check<Half, 1>(checks); check<Half, 64>(checks);
-    check<Four, 1>(checks); check<Four, 64>(checks);
+    check<Half, 1>(checks); check<Half, 64>(checks); check<Half, 1, true>(checks);
+    check<Four, 1>(checks); check<Four, 64>(checks); check<Four, 1, true>(checks);
     return checks.result();
 }
