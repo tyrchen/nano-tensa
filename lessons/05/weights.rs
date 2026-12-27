@@ -27,18 +27,28 @@ impl Weights {
         // <<<
     }
 
+    pub fn has(&self, name: &str) -> bool {
+        self.list[name] != Json::Null
+    }
+
     pub fn shape(&self, name: &str) -> Vec<usize> {
         self.list[name]["shape"].list().iter().filter_map(Json::number).map(|n| n as usize).collect()
     }
 
-    /// Read one tensor. Our kernels compute in 32 bits, so 16-bit numbers are widened.
-    pub fn read(&self, name: &str) -> Result<Vec<f32>, Box<dyn Error>> {
-        let entry = &self.list[name];
-        let [from, to] = entry["data_offsets"].list() else { return Err(format!("no tensor {name}").into()) };
+    /// One tensor as it lies in the file.
+    pub fn bytes(&self, name: &str) -> Result<Vec<u8>, Box<dyn Error>> {
+        let ends = &self.list[name]["data_offsets"];
+        let [from, to] = ends.list() else { return Err(format!("no tensor {name}").into()) };
         let [from, to] = [from, to].map(|n| n.number().unwrap_or(0.0) as u64);
         let mut bytes = vec![0; to.saturating_sub(from) as usize];
         self.file.read_exact_at(&mut bytes, self.start + from)?;
-        let numbers: Vec<f32> = match entry["dtype"].text() {
+        Ok(bytes)
+    }
+
+    /// Read one tensor. Our kernels compute in 32 bits, so 16-bit numbers are widened.
+    pub fn read(&self, name: &str) -> Result<Vec<f32>, Box<dyn Error>> {
+        let bytes = self.bytes(name)?;
+        let numbers: Vec<f32> = match self.list[name]["dtype"].text() {
             Some("F32") => bytes.as_chunks().0.iter().map(|&b| f32::from_le_bytes(b)).collect(),
             Some("BF16") => bytes.as_chunks().0.iter().map(|&b| widen(b)).collect(),
             other => return Err(format!("{name}: cannot read {other:?}").into()),

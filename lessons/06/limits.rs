@@ -4,6 +4,7 @@
 
 use crate::bench::{ceiling, measure};
 use crate::data::Rng;
+use crate::four;
 use crate::gpu::{Gpu, Tensor};
 use crate::model::{CONFIG, Config, Model, Parts};
 use crate::write::{pick, write};
@@ -52,6 +53,15 @@ pub fn one_token(config: &Config, past: usize, bits: Bits) -> Work {
         // <<<
     }
     total
+}
+
+/// How fast could a model possibly write whose matrices are in 4 bits, as in four.rs? The scales travel with the
+/// steps. The norms and the cache stay FP32, and nothing is multiplied less often.
+pub fn one_token_in_four(config: &Config, past: usize) -> Work {
+    let work = one_token(config, past, Bits { weights: 32, cache: 32 });
+    let matrices = config.layout().into_iter().filter(|(_, [_, rows, _])| *rows > 1);
+    let saved: usize = matrices.map(|(_, [_, rows, cols])| 4 * rows * cols - four::bytes(rows, cols)).sum();
+    Work { bytes: work.bytes - saved, ..work }
 }
 
 /// How much memory to read when measuring, in bytes. It must be far more than the chip can keep at hand,
@@ -132,10 +142,11 @@ pub fn limits(gpu: &Gpu, folder: Option<&str>) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let model = Model::open(gpu, folder)?;
-    println!("\n真的跑一遍,引擎用的是 FP32:");
+    println!("\n真的跑一遍,引擎里的权重是 {}:", if model.four() { "4 比特" } else { "FP32" });
     for past in [32, 256, 1024] {
-        let (most, real) =
-            (1.0 / limits.seconds(one_token(&config, past, WAYS[0].1)), really(gpu, &model, past));
+        let work =
+            if model.four() { one_token_in_four(&config, past) } else { one_token(&config, past, WAYS[0].1) };
+        let (most, real) = (1.0 / limits.seconds(work), really(gpu, &model, past));
         println!(
             "  前面已有 {past:>4} 个:每秒 {real:.1} 个,上限 {most:.1} 个,到了 {:.0}%",
             real / most * 100.0

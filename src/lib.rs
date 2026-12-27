@@ -6,10 +6,12 @@
 //! An open model needs four more: `json`, `weights` (its file), `words` (its tokenizer), `chat`.
 //! `product` chooses the kernel for a matrix product by its shape.
 //! `limits` says how fast a model could possibly write on this chip.
+//! `four` squeezes the weights into 4 bits, so that there is less to move.
 
 pub mod bench;
 pub mod chat;
 pub mod data;
+pub mod four;
 pub mod gpu;
 pub mod json;
 pub mod limits;

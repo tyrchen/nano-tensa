@@ -1,6 +1,7 @@
 //! The GPU: memory, tensors, and a queue of kernels to run.
 
-use crate::product::{Shape, Way, choose};
+use crate::four;
+use crate::product::{GROUP, Shape, Way, choose};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
@@ -33,6 +34,8 @@ impl Drop for Buffer {
 pub struct Tensor {
     buffer: Rc<Buffer>,
     pub shape: [usize; 3],
+    /// Weights in 4 bits, see four.rs. Every other tensor has 4 bytes for a number.
+    pub four: bool,
 }
 
 impl Tensor {
@@ -44,10 +47,14 @@ impl Tensor {
         self.len() == 0
     }
 
+    pub fn bytes(&self) -> usize {
+        self.buffer.raw.length()
+    }
+
     /// The same numbers under another shape; nothing is copied.
     pub fn reshape(&self, shape: [usize; 3]) -> Tensor {
         assert_eq!(self.len(), shape.iter().product());
-        Tensor { buffer: self.buffer.clone(), shape }
+        Tensor { buffer: self.buffer.clone(), shape, four: self.four }
     }
 }
 
@@ -98,8 +105,12 @@ impl Gpu {
         gpu
     }
 
-    /// The second file needs Metal 4. Without it the engine still runs, only slower.
     pub fn with_sources(kernels: &str, blocks: &str) -> Gpu {
+        Gpu::compiled(&[kernels, include_str!("four.metal")].concat(), blocks)
+    }
+
+    /// The second file needs Metal 4. Without it the engine still runs, only slower.
+    pub fn compiled(kernels: &str, blocks: &str) -> Gpu {
         let device = MTLCreateSystemDefaultDevice().expect("this program needs a Metal GPU");
         let compile = |source: &str| -> Result<Kernels, String> {
             let source = NSString::from_str(source);
@@ -145,13 +156,16 @@ impl Gpu {
 
     /// Memory for a tensor. Its content is whatever was there before.
     pub fn empty(&self, shape: [usize; 3]) -> Tensor {
-        let bytes = shape.iter().product::<usize>() * 4;
+        Tensor { buffer: self.memory_of(shape.iter().product::<usize>() * 4), shape, four: false }
+    }
+
+    fn memory_of(&self, bytes: usize) -> Rc<Buffer> {
         let reused = self.pool.borrow_mut().get_mut(&bytes).and_then(Vec::pop);
         let raw = reused.unwrap_or_else(|| {
             let shared = MTLResourceOptions::StorageModeShared;
             self.device.newBufferWithLength_options(bytes, shared).expect("out of memory")
         });
-        Tensor { buffer: Rc::new(Buffer { raw, pool: self.pool.clone() }), shape }
+        Rc::new(Buffer { raw, pool: self.pool.clone() })
     }
 
     fn upload<T: Copy>(&self, data: &[T], shape: [usize; 3]) -> Tensor {
@@ -167,12 +181,23 @@ impl Gpu {
         self.upload(data, shape)
     }
 
+    /// A matrix of 4-bit weights, as four.rs lays it out.
+    pub fn four(&self, data: &[u8], shape: [usize; 3]) -> Tensor {
+        assert_eq!(data.len(), four::bytes(shape[1], shape[2]));
+        self.wait();
+        let buffer = self.memory_of(data.len());
+        let memory = buffer.raw.contents().cast::<u8>();
+        unsafe { memory.copy_from_nonoverlapping(NonNull::from(data).cast(), data.len()) };
+        Tensor { buffer, shape, four: true }
+    }
+
     pub fn ids(&self, data: &[u32]) -> Tensor {
         self.upload(data, [1, 1, data.len()])
     }
 
     /// Wait for the GPU, then copy a tensor back.
     pub fn read(&self, tensor: &Tensor) -> Vec<f32> {
+        assert!(!tensor.four, "4-bit weights are not a row of floats");
         self.wait();
         let memory = tensor.buffer.raw.contents().cast::<f32>();
         unsafe { std::slice::from_raw_parts(memory.as_ptr(), tensor.len()) }.to_vec()
@@ -230,6 +255,17 @@ impl Gpu {
         let [[ar, ac], [br, bc], [a_size, b_size]] = [a_step, b_step, sizes];
         let params = [rows, cols, inner, ar, ac, a_size, br, bc, b_size].map(|n| n as u32);
         let shape = Shape { batch, rows, cols, inner, flip_b };
+        if b.four {
+            // Good for writing and reading. The way back needs weights that can change a little: FP32.
+            assert!(batch == 1 && !flip_a && flip_b, "4-bit weights cannot be trained");
+            if rows == 1 {
+                self.run("matmul_four", &[a, b, &c], &params, [GROUP * cols, 1, 1]);
+                return c;
+            }
+            let opened = self.empty(b.shape);
+            self.run("open_four", &[b, &opened], &[b.len() as u32], [b.len(), 1, 1]);
+            return self.matmul(a, flip_a, &opened, flip_b);
+        }
         let (mut kernel, grid) = choose(self.way.get(), self.no_units.is_none(), shape);
         if kernel == "matmul_blocks" {
             // The matrix units want to know when they are compiled which matrix is flipped.

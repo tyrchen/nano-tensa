@@ -172,7 +172,11 @@ impl<'a> Tape<'a> {
         let (t, ids) = (self.value(table), ids.clone());
         let [_, rows, cols] = t.shape;
         let y = self.gpu.empty([1, ids.len(), cols]);
-        self.gpu.run("embed", &[&t, &ids, &y], &[cols as u32], [cols, ids.len(), 1]);
+        if t.four {
+            self.gpu.run("embed_four", &[&t, &ids, &y], &[cols as u32, rows as u32], [cols, ids.len(), 1]);
+        } else {
+            self.gpu.run("embed", &[&t, &ids, &y], &[cols as u32], [cols, ids.len(), 1]);
+        }
         let backward = move |gpu: &Gpu, dy: &Tensor| {
             let dt = gpu.empty(t.shape);
             let params = [ids.len() as u32, cols as u32];

@@ -4,6 +4,7 @@
 //! `Parts` says which ones a model uses.
 
 use crate::data::Rng;
+use crate::four;
 use crate::gpu::{Gpu, Tensor};
 use crate::json::Json;
 use crate::tape::{Tape, Var};
@@ -145,6 +146,16 @@ impl Model {
         let file = Weights::open(&format!("{folder}/model.safetensors"))?;
         let mut weights = vec![];
         for (name, shape) in config.layout() {
+            // A matrix in 4 bits, as four.rs writes it: the steps, and the scales under a second name.
+            let scales = format!("{name}.scales");
+            if file.has(&scales) {
+                let data = [file.bytes(&name)?, file.bytes(&scales)?].concat();
+                if data.len() != four::bytes(shape[1], shape[2]) {
+                    return Err(format!("{name}: {shape:?} does not fit the data").into());
+                }
+                weights.push(gpu.four(&data, shape));
+                continue;
+            }
             // The file writes a row of numbers as [n], we write it as [1, 1, n].
             let found = file.shape(&name);
             if ![&shape[1..], &shape[2..]].contains(&&found[..]) || found.is_empty() {
@@ -153,6 +164,11 @@ impl Model {
             weights.push(gpu.tensor(&file.read(&name)?, shape));
         }
         Ok(Model { config, weights })
+    }
+
+    /// Are the matrices in 4 bits?
+    pub fn four(&self) -> bool {
+        self.weights.iter().any(|weight| weight.four)
     }
 
     /// Read `batch` texts of equal length and score the next character at every place.

@@ -11,6 +11,8 @@
 mod bench;
 #[path = "../../src/data.rs"]
 mod data;
+#[path = "../../src/four.rs"]
+mod four;
 #[path = "../../src/gpu.rs"]
 mod gpu;
 #[path = "../../src/json.rs"]
