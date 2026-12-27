@@ -33,6 +33,8 @@ mod model;
 mod product;
 #[cfg_attr(feature = "solution", path = "../../src/replay.rs")]
 mod replay;
+#[path = "../../src/small.rs"]
+mod small;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]

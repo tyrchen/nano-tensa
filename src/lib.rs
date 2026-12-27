@@ -12,6 +12,7 @@
 //! `limits` says how fast a model could possibly write on this chip.
 //! `four` squeezes the weights into 4 bits, so that there is less to move.
 //! `mixed` lets products read 16-bit numbers, and keeps 32 bits where numbers are added up.
+//! `small` hangs a small part beside frozen weights, and `tune` teaches it a skill.
 
 pub mod ahead;
 pub mod attention;
@@ -28,9 +29,11 @@ pub mod mixed;
 pub mod model;
 pub mod product;
 pub mod replay;
+pub mod small;
 pub mod tape;
 pub mod timeline;
 pub mod train;
+pub mod tune;
 pub mod weights;
 pub mod words;
 pub mod write;

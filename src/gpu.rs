@@ -5,6 +5,7 @@ use crate::four;
 use crate::fuse::{self, Fuse, Shelf, Work};
 use crate::product::{GROUP, Shape, Way, choose};
 use crate::replay::{self, Change, Line, Ready, Recording, Touched};
+use crate::small::Pair;
 use crate::timeline::{Timeline, now};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -100,6 +101,8 @@ pub struct Tensor {
     pub four: bool,
     /// 2 bytes for a number, see mixed.rs. Every other tensor has 4.
     pub narrow: Option<Narrow>,
+    /// Two thin matrices that learn in place of these weights, see small.rs.
+    pub beside: Option<Rc<Pair>>,
 }
 
 impl Tensor {
@@ -143,7 +146,7 @@ impl Tensor {
     /// The same numbers under another shape; nothing is copied.
     pub fn reshape(&self, shape: [usize; 3]) -> Tensor {
         assert_eq!(self.len(), shape.iter().product());
-        Tensor { buffer: self.buffer.clone(), shape, ..self.clone() }
+        Tensor { buffer: self.buffer.clone(), shape, beside: None, ..self.clone() }
     }
 }
 
@@ -183,6 +186,8 @@ pub struct Gpu {
     pool: Rc<Pool>,
     /// Time the GPU itself has spent working, from its own clock.
     pub seconds: Cell<f64>,
+    /// Commands sent so far.
+    pub sent: Cell<usize>,
     /// How to multiply matrices.
     pub way: Cell<Way>,
     /// How to compute attention.
@@ -293,6 +298,7 @@ impl Gpu {
             in_flight: RefCell::default(),
             pool: Rc::default(),
             seconds: Cell::new(0.0),
+            sent: Cell::new(0),
             way: Cell::new(Way::Best),
             attention: Cell::new(Attention::Best),
             fuse: Cell::new(Fuse::Best),
@@ -347,13 +353,14 @@ impl Gpu {
             shape,
             four: false,
             narrow: None,
+            beside: None,
         }
     }
 
     /// The same with 2 bytes for a number.
     pub fn empty_narrow(&self, shape: [usize; 3], kind: Narrow) -> Tensor {
         let buffer = self.memory_of(shape.iter().product::<usize>() * 2);
-        Tensor { buffer, shape, four: false, narrow: Some(kind) }
+        Tensor { buffer, shape, four: false, narrow: Some(kind), beside: None }
     }
 
     /// A 16-bit copy, rounded to the nearest. `scale` multiplies every number first.
@@ -414,7 +421,13 @@ impl Gpu {
 
     fn upload<T: Copy>(&self, data: &[T], shape: [usize; 3]) -> Tensor {
         assert!(size_of::<T>() == 4 && data.len() == shape.iter().product());
-        let tensor = Tensor { buffer: self.memory_to_fill(4 * data.len()), shape, four: false, narrow: None };
+        let tensor = Tensor {
+            buffer: self.memory_to_fill(4 * data.len()),
+            shape,
+            four: false,
+            narrow: None,
+            beside: None,
+        };
         let memory = tensor.buffer.raw().contents().cast::<T>();
         unsafe { memory.copy_from_nonoverlapping(NonNull::from(data).cast(), data.len()) };
         if let Some(uploads) = &mut *self.uploads.borrow_mut() {
@@ -433,7 +446,7 @@ impl Gpu {
         let buffer = self.memory_to_fill(data.len());
         let memory = buffer.raw().contents().cast::<u8>();
         unsafe { memory.copy_from_nonoverlapping(NonNull::from(data).cast(), data.len()) };
-        Tensor { buffer, shape, four: true, narrow: None }
+        Tensor { buffer, shape, four: true, narrow: None, beside: None }
     }
 
     pub fn ids(&self, data: &[u32]) -> Tensor {
@@ -453,6 +466,13 @@ impl Gpu {
         assert_eq!(size_of::<T>(), 4);
         let memory = tensor.buffer.raw().contents().cast::<T>();
         unsafe { std::slice::from_raw_parts(memory.as_ptr(), tensor.len()) }.to_vec()
+    }
+
+    /// Wait for the GPU, then copy the memory of a tensor as it is, whatever it holds.
+    pub fn bytes(&self, tensor: &Tensor) -> Vec<u8> {
+        self.wait();
+        let memory = tensor.buffer.raw().contents().cast::<u8>();
+        unsafe { std::slice::from_raw_parts(memory.as_ptr(), tensor.bytes()) }.to_vec()
     }
 
     /// Queue one kernel: its tensors, its parameters, and its grid of threads.
@@ -662,6 +682,7 @@ impl Gpu {
             encoder.dispatchThreads_threadsPerThreadgroup(size(grid), size(group));
             *count += 1;
         });
+        self.sent.set(self.sent.get() + 1);
     }
 
     /// Send the open command buffer to the GPU and go on. Returns how many were sent so far: `finish` takes this number.
@@ -698,6 +719,13 @@ impl Gpu {
         self.finish(self.commit());
     }
 
+    /// 4-bit weights as FP32.
+    pub fn opened(&self, four: &Tensor) -> Tensor {
+        let opened = self.empty(four.shape);
+        self.run("open_four", &[four, &opened], &[four.len() as u32], [four.len(), 1, 1]);
+        opened
+    }
+
     /// C = A x B for every matrix in the stack; `flip` uses a matrix transposed.
     pub fn matmul(&self, a: &Tensor, flip_a: bool, b: &Tensor, flip_b: bool) -> Tensor {
         let ([batch, mut rows, mut inner], [_, mut inner_b, mut cols]) = (a.shape, b.shape);
@@ -718,15 +746,12 @@ impl Gpu {
         let params = [rows, cols, inner, ar, ac, a_size, br, bc, b_size].map(|n| n as u32);
         let shape = Shape { batch, rows, cols, inner, flip_b };
         if b.four {
-            // Good for writing and reading. The way back needs weights that can change a little: FP32.
-            assert!(batch == 1 && !flip_a && flip_b, "4-bit weights cannot be trained");
-            if rows == 1 {
+            assert!(batch == 1 && !flip_a);
+            if rows == 1 && flip_b {
                 self.run("matmul_four", &[a, b, &c], &params, [GROUP * cols, 1, 1]);
                 return c;
             }
-            let opened = self.empty(b.shape);
-            self.run("open_four", &[b, &opened], &[b.len() as u32], [b.len(), 1, 1]);
-            return self.matmul(a, flip_a, &opened, flip_b);
+            return self.matmul(a, flip_a, &self.opened(b), flip_b);
         }
         let (mut kernel, grid) = choose(self.way.get(), self.no_units.is_none(), shape);
         // Two 16-bit inputs, a 32-bit sum: where a product goes to the matrix units anyway, or was handed 16 bits.

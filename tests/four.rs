@@ -2,6 +2,7 @@
 
 use nano_tensa::four::{GROUP, bf16, bytes, choose_scale, pack, squeeze, step};
 use nano_tensa::gpu::Gpu;
+use nano_tensa::tape::Tape;
 
 fn numbers(count: usize, seed: u64) -> Vec<f32> {
     let mut state = seed;
@@ -63,5 +64,8 @@ fn the_kernels_open_what_was_squeezed() {
 fn the_way_back_is_refused() {
     let gpu = Gpu::new();
     let table = gpu.four(&squeeze(&numbers(64, 2), 32), [1, 2, 32]);
-    gpu.matmul(&gpu.tensor(&[0.5; 2], [1, 1, 2]), false, &table, false);
+    let mut tape = Tape::new(&gpu);
+    let (x, w) = (tape.input("x", &gpu.tensor(&[0.5; 32], [1, 1, 32])), tape.input("weight", &table));
+    let y = tape.matmul(x, w, true);
+    tape.backward(y, gpu.tensor(&[1.0; 2], [1, 1, 2]));
 }

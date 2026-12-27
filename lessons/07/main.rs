@@ -30,6 +30,8 @@ mod model;
 mod product;
 #[path = "../../src/replay.rs"]
 mod replay;
+#[path = "../../src/small.rs"]
+mod small;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]
