@@ -1,6 +1,7 @@
 //! Does the way back still work on an open model? Teach it one answer, and compare the loss
 //! and every gradient with those of torch, which `reference_step.py` wrote down.
 
+use nano_tensa::attention::Attention;
 use nano_tensa::data::PADDING;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
@@ -12,7 +13,7 @@ use std::error::Error;
 use std::fs;
 use std::time::Instant;
 
-pub fn step(folder: &str, answers: &str) -> Result<(), Box<dyn Error>> {
+pub fn step(folder: &str, answers: &str, stream: bool) -> Result<(), Box<dyn Error>> {
     let json = Json::parse(&fs::read_to_string(format!("{answers}/step.json"))?)?;
     let numbers = |field: &str| json[field].list().iter().filter_map(Json::number).collect::<Vec<f64>>();
     let ids = |field: &str| numbers(field).into_iter().map(|n| n as u32).collect::<Vec<u32>>();
@@ -24,6 +25,9 @@ pub fn step(folder: &str, answers: &str) -> Result<(), Box<dyn Error>> {
     targets[..ask.len() - 1].fill(PADDING);
 
     let gpu = Gpu::new();
+    if stream {
+        gpu.attention.set(Attention::Stream);
+    }
     let model = Model::open(&gpu, folder)?;
     let names = model.config.layout();
     println!("weights: {} bytes on the GPU", gpu.memory());
@@ -83,6 +87,6 @@ pub fn step(folder: &str, answers: &str) -> Result<(), Box<dyn Error>> {
         gpu.memory(),
         steps.join(",\n")
     );
-    fs::write("film/open_step.json", json)?;
+    fs::write(if stream { "film/open_step-10.json" } else { "film/open_step.json" }, json)?;
     Ok(())
 }

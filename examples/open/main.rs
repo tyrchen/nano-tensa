@@ -3,9 +3,13 @@
 //!
 //! cargo run --release --example open -- <model folder> <answers folder>        writes film/open.json
 //! cargo run --release --example open -- <model folder> <answers folder> step   the way back
+//!
+//! With `stream` at the end, attention never writes a table of scores, however short the text, and the results go
+//! to film/open-10.json and film/open_step-10.json.
 
 mod step;
 
+use nano_tensa::attention::Attention;
 use nano_tensa::chat::{Turn, page};
 use nano_tensa::data::Rng;
 use nano_tensa::gpu::Gpu;
@@ -36,13 +40,17 @@ fn best(scores: &[f32]) -> u32 {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let stream = args.pop_if(|word| word == "stream").is_some();
     let (folder, answers) = match &args[..] {
         [folder, answers] => (folder, answers),
-        [folder, answers, word] if word == "step" => return step::step(folder, answers),
+        [folder, answers, word] if word == "step" => return step::step(folder, answers, stream),
         _ => return Err("which model, and which answers?".into()),
     };
     let gpu = Gpu::new();
+    if stream {
+        gpu.attention.set(Attention::Stream);
+    }
     let clock = Instant::now();
     let words = Words::open(&format!("{folder}/tokenizer.json"))?;
     let words_seconds = clock.elapsed().as_secs_f64();
@@ -134,6 +142,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             tokens.len(), greedy.len(), gpu.memory(), String::from_utf8_lossy(&words.decode(&ours)), layers.join(",")
         ));
     }
-    fs::write("film/open.json", format!("[\n{}\n]\n", rows.join(",\n")))?;
+    fs::write(
+        if stream { "film/open-10.json" } else { "film/open.json" },
+        format!("[\n{}\n]\n", rows.join(",\n")),
+    )?;
     Ok(())
 }

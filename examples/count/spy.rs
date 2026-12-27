@@ -116,8 +116,9 @@ impl Spy {
             ("matmul_four", 3),
             ("embed_four", 3),
             ("open_four", 2),
+            ("put_rows", 2),
         ];
-        let scraps: Vec<_> = (0..4).map(|_| gpu.tensor(&[0.0; 64], [1, 1, 64])).collect();
+        let scraps: Vec<_> = (0..5).map(|_| gpu.tensor(&[0.0; 64], [1, 1, 64])).collect();
         // Without Metal 4 the engine has no matrix units, and never sends these.
         let blocks = ["matmul_blocks", "matmul_blocks_a", "matmul_blocks_b", "matmul_blocks_ab"];
         let blocks = blocks.map(|name| (name, 3)).into_iter().filter(|_| gpu.no_units.is_none());
@@ -125,8 +126,11 @@ impl Spy {
         for &(name, tensors) in &kernels {
             gpu.run(name, &scraps.iter().take(tensors).collect::<Vec<_>>(), &[1; 9], [1, 1, 1]);
         }
+        // A kernel whose threads work together.
+        gpu.run_groups("attend_row", &scraps.iter().collect::<Vec<_>>(), &[1; 9], [1, 1], 32, &[512, 16]);
         gpu.wait();
-        let names = LOG.take().iter().zip(&kernels).map(|(seen, (name, _))| (seen.pipeline, *name)).collect();
+        let kernels = kernels.iter().chain(&[("attend_row", 5)]);
+        let names = LOG.take().iter().zip(kernels).map(|(seen, (name, _))| (seen.pipeline, *name)).collect();
         Spy { names }
     }
 
@@ -159,6 +163,15 @@ pub fn compare(paper: &[Command], seen: &[Seen]) -> usize {
             let [rows, cols, inner] = [0, 1, 2].map(|n| s.params[n] as usize);
             let batch = s.buffers[0] / 4 / s.params[5] as usize;
             assert_eq!(p.multiplications, batch * rows * cols * inner, "command {i}");
+            products += p.multiplications;
+        }
+        if s.kernel == "attend_row" {
+            let [seen, width] = [3, 5].map(|n| s.params[n] as usize);
+            assert_eq!(
+                p.multiplications,
+                2 * s.buffers[0] / 4 * seen,
+                "command {i}: {width} numbers in a key"
+            );
             products += p.multiplications;
         }
     }

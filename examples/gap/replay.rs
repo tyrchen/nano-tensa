@@ -9,7 +9,11 @@ use objc2_metal::*;
 use std::collections::HashMap;
 use std::ptr::NonNull;
 
-const ENGINE: &str = concat!(include_str!("../../src/kernels.metal"), include_str!("../../src/four.metal"));
+const ENGINE: &str = concat!(
+    include_str!("../../src/kernels.metal"),
+    include_str!("../../src/four.metal"),
+    include_str!("../../src/attention.metal")
+);
 const CHANGED: &str = include_str!("gap.metal");
 pub const CHANGES: [&str; 3] = ["only_read", "known_steps", "four_at_once"];
 
@@ -68,6 +72,12 @@ impl Replay {
                 if !seen.params.is_empty() {
                     let bytes = NonNull::from(&seen.params[..]).cast();
                     encoder.setBytes_length_atIndex(bytes, 4 * seen.params.len(), seen.held.len());
+                }
+            }
+            if *kernel == "attend_row" {
+                // The spy does not see the memory that threads share; src/attention.rs asks for this much.
+                for (i, bytes) in [group[0] * 16, group[0] / 4].into_iter().enumerate() {
+                    unsafe { encoder.setThreadgroupMemoryLength_atIndex(bytes, i) };
                 }
             }
             let size = |[width, height, depth]: [usize; 3]| MTLSize { width, height, depth };
