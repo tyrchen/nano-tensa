@@ -1,0 +1,93 @@
+{
+ "start_files": {
+  "four.rs": "src/four.rs",
+  "four.metal": "src/four.metal",
+  "limits.rs": "src/limits.rs"
+ },
+ "wrong": [
+  {
+   "name": "the largest weight loses its sign",
+   "file": "src/four.rs",
+   "right": "if x.abs() > most.abs() { x } else { most }",
+   "wrong": "if x.abs() > most.abs() { x.abs() } else { most }",
+   "caught_by": "blank_1_a_scale_by_hand"
+  },
+  {
+   "name": "the largest weight decides alone, nothing else is tried",
+   "file": "src/four.rs",
+   "right": "(0..=20).map(|i| bf16",
+   "wrong": "(0..=0).map(|i| bf16",
+   "caught_by": "blank_1_the_best_of_the_tries"
+  },
+  {
+   "name": "the worst try is kept",
+   "file": "src/four.rs",
+   "right": ".min_by(|a, b|",
+   "wrong": ".max_by(|a, b|",
+   "caught_by": "blank_1_a_scale_by_hand"
+  },
+  {
+   "name": "the two halves of a byte change places",
+   "file": "src/four.rs",
+   "right": "(two[0] + 8) as u8 | ((two[1] + 8) as u8) << 4",
+   "wrong": "(two[1] + 8) as u8 | ((two[0] + 8) as u8) << 4",
+   "caught_by": "blank_2_two_steps_share_a_byte"
+  },
+  {
+   "name": "negative steps are stored without the 8",
+   "file": "src/four.rs",
+   "right": "(two[0] + 8) as u8 |",
+   "wrong": "(two[0] & 15) as u8 |",
+   "caught_by": "blank_2_two_steps_share_a_byte"
+  },
+  {
+   "name": "every scale lies right behind its own group",
+   "file": "src/four.rs",
+   "right": "        scales.extend(&scale",
+   "wrong": "        steps.extend(&scale",
+   "caught_by": "blank_3_steps_first_then_scales"
+  },
+  {
+   "name": "the lower half of the scale is kept",
+   "file": "src/four.rs",
+   "right": "&scale.to_le_bytes()[2..]);\n    }\n    steps",
+   "wrong": "&scale.to_le_bytes()[..2]);\n    }\n    steps",
+   "caught_by": "blank_3_steps_first_then_scales"
+  },
+  {
+   "name": "the kernel forgets to take the 8 away",
+   "file": "src/four.metal",
+   "right": "(int(group[k / 8] >> (k % 8 * 4) & 15) - 8)",
+   "wrong": "int(group[k / 8] >> (k % 8 * 4) & 15)",
+   "caught_by": "blank_4_one_group"
+  },
+  {
+   "name": "the kernel begins at the wrong end of the word",
+   "file": "src/four.metal",
+   "right": "group[k / 8] >> (k % 8 * 4)",
+   "wrong": "group[k / 8] >> (28 - k % 8 * 4)",
+   "caught_by": "blank_4_one_group"
+  },
+  {
+   "name": "the whole row takes the scale of its first group",
+   "file": "src/four.metal",
+   "right": "widen(scales[g]);\n    }\n    sum = simd_sum",
+   "wrong": "widen(scales[0]);\n    }\n    sum = simd_sum",
+   "caught_by": "blank_4_every_group_has_its_scale"
+  },
+  {
+   "name": "every thread reads the whole row, so it counts many times",
+   "file": "src/four.metal",
+   "right": "g < p.inner / GROUP; g += 32",
+   "wrong": "g < p.inner / GROUP; g += 1",
+   "caught_by": "blank_4_long_rows"
+  },
+  {
+   "name": "the ceiling forgets that the scales travel too",
+   "file": "src/limits.rs",
+   "right": "4 * rows * cols - four::bytes(rows, cols)",
+   "wrong": "4 * rows * cols - rows * cols / 2",
+   "caught_by": "blank_5_what_one_token_takes"
+  }
+ ]
+}

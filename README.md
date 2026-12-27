@@ -21,6 +21,9 @@ cargo run --release --example limits     # 量出这块芯片的两条上限:算
 cargo run --release --example limits_check -- <模型文件夹>  # 让真的引擎跑一遍,看离上限还有多远
 cargo run --release --example gap -- <模型文件夹>  # 我们自己的引擎写一个 token,时间一段一段拆开看
 cargo run --release --example gap -- <模型文件夹> 7  # 换上第 7 集的矩阵乘法,同样拆一遍
+cargo run --release --example gap -- <4 比特文件夹> 9  # 权重压成 4 比特以后,再拆一遍
+cargo run --release --example bits -- <模型文件夹> <标准答案文件夹>  # 权重压掉以后,模型变差多少
+cargo run --release --example decode     # 一边搬一边解开 4 比特的权重:一步一步写快,离上限多远
 cargo run --release --example matmul     # 矩阵乘法一步一步改快:每一步快多少,离上限多远,为什么
 cargo run --release --example rulers     # 几把量错的尺子,各错多少;写进 film/rulers.json
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
@@ -51,9 +54,16 @@ cargo run --release chat out/qwen3
 
 聊天时 GPU 上大约占 2.4 GB。它很小,常识经常答错;引擎算得对不对,见 `film/notes-05.md`。
 
+第 9 集起,权重可以压成 4 比特,GPU 上只占 0.34 GB,写得也更快。答案会变差一些,差多少见 `film/notes-09.md`:
+
+```sh
+cargo run --release four out/qwen3 out/qwen3-four
+cargo run --release chat out/qwen3-four
+```
+
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做。测试都不用下载它。
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特。测试都不用下载它。
 
 ## 从哪里读起
 
