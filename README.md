@@ -39,6 +39,10 @@ cargo run --release --example peak -- answers <模型文件夹> <标准答案文
 cargo run --release --example peak -- nano                  # 小模型训练 1000 步,FP32 和混合精度的损失曲线;每次跑一种,跑齐了写文件
 cargo run --release --example tune -- data  # 教真模型一样新本事:先看教材和考题;别的步骤写在 examples/tune/main.rs 开头
 cargo run --release --example gap -- <模型文件夹> 14  # 旁边挂着学来的一小份,再拆一遍
+cargo run --release serve <模型文件夹> [端口] [缓存 GB]  # 开一个服务,同时回答很多人
+cargo run --release --example serve -- paper <模型文件夹>  # 很多人一起问:上限在哪里,每种排法要走几趟,只数不量
+cargo run --release --example serve -- check <模型文件夹> <4 比特文件夹>  # 48 个人一起问,每个人听到的和一个人的时候一样吗;再种六个错
+sh examples/serve/measure.sh <模型文件夹> <4 比特文件夹>  # 第 15 集的全部时间
 cargo run --release --example matmul     # 矩阵乘法一步一步改快:每一步快多少,离上限多远,为什么
 cargo run --release --example rulers     # 几把量错的尺子,各错多少;写进 film/rulers.json
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
@@ -85,10 +89,21 @@ cargo run --release chat out/qwen3 1 out/poem.safetensors        # 带着小文�
 cargo run --release fold out/qwen3 out/poem.safetensors out/qwen3-poem  # 或者折进权重,存成一个完整的模型
 ```
 
+### 同时回答很多人
+
+第 15 集起,同一台引擎可以开成一个服务,只在这台机器上能访问。权重搬一遍,这一趟里的人都写出一个字;说过的开头不再算第二遍;还会从已有的文字里猜后面几个字。问的格式是很多聊天程序都认得的那一种:
+
+```sh
+cargo run --release serve out/qwen3-four 8015 4    # 端口 8015,缓存 4 GB
+curl -N http://127.0.0.1:8015/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"stream":true,"messages":[{"role":"user","content":"天为什么是蓝的?"}]}'
+```
+
+认得的有 `messages`、`stream`、`max_tokens`、`temperature`、`seed`。不认得的(比如 `tools`、`stop`、`top_p`)会直接说不认得。它没有密码,也不加密,不要放到网上去。
+
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特,第 10 集的作业让注意力不再写那张分数表,第 11 集的作业写一个小编译器,把几步小计算并成一个内核,第 12 集的作业写一个执行器,录一次,反复放,第 13 集的作业让乘法读 16 位的数,和还是 32 位,第 14 集的作业教它一样新本事,原来的权重一位不动。测试都不用下载它。
-
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特,第 10 集的作业让注意力不再写那张分数表,第 11 集的作业写一个小编译器,把几步小计算并成一个内核,第 12 集的作业写一个执行器,录一次,反复放,第 13 集的作业让乘法读 16 位的数,和还是 32 位,第 14 集的作业教它一样新本事,原来的权重一位不动,第 15 集的作业写调度器,决定谁进下一趟。测试都不用下载它。
 
 ## 从哪里读起
 
@@ -120,6 +135,10 @@ cargo run --release fold out/qwen3 out/poem.safetensors out/qwen3-poem  # 或者
 | `src/chat.rs` | 对话格式和聊天 |
 | `src/small.rs` | 挂在权重旁边的两块薄矩阵:怎么学,怎么存,怎么折进去 |
 | `src/tune.rs` | 教一个公开模型:例子、只算答案的损失、训练循环 |
+| `src/serve.rs` | 很多人一起问:谁进这一趟,缓存放在哪几块,内存不够谁让,猜的字收下几个 |
+| `src/crowd.rs` | 一趟算完所有人的,每一行是某个人的一个 token |
+| `src/crowd.metal`、`src/crowd_blocks.metal` | 各看各的缓存的注意力;几行一起乘 4 比特的权重 |
+| `src/server.rs` | 一个小 HTTP 服务,一个字一个字地回答 |
 | `src/limits.rs` | 在纸上数一遍,再量芯片的两条上限:最快能有多快 |
 
 模型有 421 万个参数:4 层,4 个头,宽 256,一次最多看 64 个字,字表 4,096 个字。
