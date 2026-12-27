@@ -1,5 +1,6 @@
 //! Milliseconds, and who worked and who waited in them. Measured in one quiet moment and kept on disk, so that starting
-//! again repeats only what is missing. Which try is kept depends on the conditions alone, never on the times.
+//! again repeats only what is missing. Which try is kept depends on the conditions alone, never on the times;
+//! only a moment whose own runs differ by a fifth is thrown away.
 
 use crate::chip::Chip;
 use crate::idle::Note;
@@ -149,7 +150,9 @@ impl Bench<'_> {
         };
         let steady = |all: &Vec<Run>| all[runs / 2].ms() < 1.03 * all[0].ms();
         let (all, note) = self.chip.quiet.moment(fit, work, steady);
-        let good = note.badness() == 0.0;
+        // Half of the runs in this moment and half in another: somebody else came or went between two of them.
+        let torn = all[runs / 2].ms() > 1.2 * all[0].ms();
+        let good = note.badness() == 0.0 && !torn;
         let Note { others: [before, during, after], attempts, fit, steady, .. } = note;
         self.provisional.set(self.provisional.get() || !good);
         if !good {
