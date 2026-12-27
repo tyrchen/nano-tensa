@@ -149,6 +149,13 @@ impl Joined {
         }
     }
 
+    /// Bytes it keeps on the GPU: the averages, the copies and the parts of the length.
+    pub fn bytes(&self) -> usize {
+        let copies = self.copies.iter().flatten().map(Tensor::bytes);
+        let memory = self.memory.iter().flat_map(|(m, v)| [m.bytes(), v.bytes()]);
+        copies.chain(memory).sum::<usize>() + self.parts.bytes() + self.sum.bytes()
+    }
+
     /// The squared length of all gradients in the last step, scaled. Only if the recipe needs it.
     pub fn squared_length(&self, gpu: &Gpu) -> f32 {
         gpu.read(&self.sum)[0]

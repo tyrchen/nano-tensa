@@ -1,0 +1,86 @@
+{
+ "start_files": {
+  "mixed.rs": "src/mixed.rs",
+  "mixed.metal": "src/mixed.metal"
+ },
+ "wrong": [
+  {
+   "name": "the sum of squares is kept in 16 bits",
+   "file": "src/mixed.metal",
+   "right": "    float sum = 0;\n    for (uint i = group * CHUNK + at;",
+   "wrong": "    half sum = 0;\n    for (uint i = group * CHUNK + at;",
+   "caught_by": "blank_1_large_sums"
+  },
+  {
+   "name": "every gradient writes its sum to the same places",
+   "file": "src/mixed.metal",
+   "right": "parts[first + group] = all;",
+   "wrong": "parts[group] = all;",
+   "caught_by": "blank_1_every_number_counts"
+  },
+  {
+   "name": "the scale is not taken back before the cut",
+   "file": "src/mixed.metal",
+   "right": "float length = sqrt(sum[0]) * p.grad_scale * p.unscale;",
+   "wrong": "float length = sqrt(sum[0]) * p.grad_scale;",
+   "caught_by": "blank_2_the_scale_goes_before_the_cut"
+  },
+  {
+   "name": "a step that ran over still counts",
+   "file": "src/mixed.metal",
+   "right": "    if (!isfinite(length)) return;",
+   "wrong": "    if (false) return;",
+   "caught_by": "blank_2_a_step_that_ran_over_is_skipped"
+  },
+  {
+   "name": "the bias of the first steps is not corrected",
+   "file": "src/mixed.metal",
+   "right": "(m * p.fix1)",
+   "wrong": "(m)",
+   "caught_by": "blank_3_as_adamw"
+  },
+  {
+   "name": "the optimizer keeps its weights in 16 bits",
+   "file": "src/mixed.metal",
+   "right": "    w[i] = x;",
+   "wrong": "    w[i] = float(C(x));",
+   "caught_by": "blank_3_weights_stay_32_bits"
+  },
+  {
+   "name": "the copy is made from the weight before the step",
+   "file": "src/mixed.metal",
+   "caught_by": "blank_3_the_copy_is_the_new_weight_rounded",
+   "edits": [
+    [
+     "    w[i] = x;\n    if (COPY) copy[i] = C(x);",
+     "    if (COPY) copy[i] = C(w[i]);\n    w[i] = x;"
+    ]
+   ]
+  },
+  {
+   "name": "the loss is not scaled",
+   "file": "src/mixed.rs",
+   "right": "targets, self.optimizer.recipe.scale);",
+   "wrong": "targets, 1.0);",
+   "caught_by": "blank_4_scaled_gradients"
+  },
+  {
+   "name": "only the last piece counts",
+   "file": "src/mixed.rs",
+   "right": "            if total.is_empty() {\n                total = grads;",
+   "wrong": "            if true {\n                total = grads;",
+   "caught_by": "blank_5_gathered_is_one_batch"
+  },
+  {
+   "name": "the weights are updated after every piece",
+   "file": "src/mixed.rs",
+   "edits": [
+    [
+     "            losses.push(loss);\n        }\n        self.optimizer.step(self.gpu, self.model, &total, rate, counted);",
+     "            losses.push(loss);\n            self.optimizer.step(self.gpu, self.model, &total, rate, counted);\n        }"
+    ]
+   ],
+   "caught_by": "blank_5_gathered_is_one_batch"
+  }
+ ]
+}
