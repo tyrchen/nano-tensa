@@ -1,0 +1,23 @@
+{"date":"2026-12-27 13:06","machine":"Apple M5 Pro","macos":"27.0.1",
+"checks":[
+{"check":"rounding","passes":true,"said":"5135 numbers, both widths, all to the nearest"},
+{"check":"sums_stay_32_bits","passes":true,"said":"16 products: the largest error was 0.014 of what FP32 sums may lose"},
+{"check":"products_within_rounding","passes":true,"said":"Bf16: at most 4.94e-4, typically 1.06e-4 of the sum of |a b|; Fp16: at most 5.52e-5, typically 1.32e-5 of the sum of |a b|"},
+{"check":"length_of_all_gradients","passes":true,"said":"2250880 numbers in 13 gradients: off by 4.8e-8"},
+{"check":"small_gradients_survive","passes":true,"said":"Bf16 x 1: 0 of 4095 rows became 0, the others off by at most 8.0e-2; Fp16 x 1024: 0 of 4095 rows became 0, the others off by at most 2.2e-1"},
+{"check":"wide_scores_reported","passes":true,"said":"its own guesses, Bf16 x 1: of 4883680, 0 became 0, 0 ran over; furthest weight 1.4e-1 (estimate 3.5e-2); its own guesses, Fp16 x 1024: of 4883680, 3916289 became 0, 0 ran over; furthest weight 1.8e-2 (estimate 4.4e-3); random targets, Bf16 x 1: of 4883680, 0 became 0, 0 ran over; furthest weight 3.1e-2 (estimate 3.5e-2); random targets, Fp16 x 1024: of 4883680, 3915329 became 0, 0 ran over; furthest weight 5.9e-3 (estimate 4.4e-3)"},
+{"check":"scale_taken_back_before_cutting","passes":true,"said":"scaled by 1024: 0.0e0 from FP32; cutting at 1 moves the weights by 4.2e-2"},
+{"check":"weights_stay_32_bits","passes":true,"said":"100 steps of 1e-4: the weight moved 0.0110, as in FP32; after small and large steps its copy is the weight rounded"},
+{"check":"overflow_skips_the_step","passes":true,"said":"a step whose gradients ran over changes nothing; the next ordinary one does"},
+{"check":"joined_is_adamw","passes":true,"said":"three steps of 24 weights: apart by 2.9802322e-8"},
+{"check":"gathered_and_played_the_same","passes":true,"said":"three steps: gathered weights 6.0e-8 from one batch; played, the same to the last bit"}
+],
+"planted":[
+{"mistake":"a product adds up in 16 bits","caught_by":"sums_stay_32_bits","caught":true,"failed":["sums_stay_32_bits", "gathered_and_played_the_same"],"said":"Bf16 [48, 1024, 40] [false, false]: off by 1.12e-2 of the sum, more than 6.16e-5"},
+{"mistake":"the length of all gradients is added up in 16 bits","caught_by":"length_of_all_gradients","caught":true,"failed":["length_of_all_gradients", "scale_taken_back_before_cutting", "overflow_skips_the_step"],"said":"the squared length is inf, not 2.0239109022154037e7"},
+{"mistake":"FP16 without scaling the loss","caught_by":"small_gradients_survive","caught":true,"failed":["small_gradients_survive"],"said":"Bf16 x 1: 0 of 4095 rows became 0, the others off by at most 8.0e-2; Fp16 x 1: 2026 of 4095 rows became 0, the others off by at most 1.0e0"},
+{"mistake":"the scale is not taken back before cutting","caught_by":"scale_taken_back_before_cutting","caught":true,"failed":["scale_taken_back_before_cutting"],"said":"scaled by 1024: 3.4e-2 from FP32; cutting at 1 moves the weights by 4.2e-2"},
+{"mistake":"the optimizer keeps its weights in 16 bits","caught_by":"weights_stay_32_bits","caught":true,"failed":["scale_taken_back_before_cutting", "weights_stay_32_bits"],"said":"after 100 steps the weight is 1.1994123e-2 from FP32, 0 copies are not the weight rounded"},
+{"mistake":"the copy is made from the weight before the step","caught_by":"weights_stay_32_bits","caught":true,"failed":["weights_stay_32_bits"],"said":"after 100 steps the weight is 0e0 from FP32, 1000 copies are not the weight rounded"}
+]
+}

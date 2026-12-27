@@ -1,0 +1,34 @@
+{"date":"2026-12-27 13:46","machine":"Apple M5 Pro","macos":"27.0.1",
+"answers_from":"examples/open/reference_step.py",
+"gradients":[
+{"recipe":"FP32","gradients":310,"furthest":2.693731114490133e-4,"middle":3.8226532218767026e-5,"allowed":null,"within":true,"numbers_not_zero_in_the_answer":596049920,"became_zero":0,"ran_over":0},
+{"recipe":"BF16","gradients":310,"furthest":1.6889028790764365e-1,"middle":2.793122310755382e-2,"allowed":1.271604317019449e-1,"within":false,"numbers_not_zero_in_the_answer":596049920,"became_zero":9,"ran_over":0},
+{"recipe":"FP16, loss x 1024","gradients":310,"furthest":1.3038058405061123e-2,"middle":2.8055776359080776e-3,"allowed":1.5895053962743114e-2,"within":true,"numbers_not_zero_in_the_answer":596049920,"became_zero":1528202,"ran_over":0},
+{"recipe":"FP16, loss not scaled","gradients":310,"furthest":1.624223478555248e-2,"middle":2.808801727561746e-3,"allowed":1.5895053962743114e-2,"within":false,"numbers_not_zero_in_the_answer":596049920,"became_zero":99814538,"ran_over":0},
+{"recipe":"FP16, loss x 65536","gradients":310,"furthest":null,"middle":null,"allowed":1.5895053962743114e-2,"within":false,"numbers_not_zero_in_the_answer":596049920,"became_zero":8212,"ran_over":440492032},
+{"recipe":"FP16, loss x 2^24","gradients":310,"furthest":0e0,"middle":null,"allowed":1.5895053962743114e-2,"within":false,"numbers_not_zero_in_the_answer":596049920,"became_zero":1,"ran_over":440526848}
+],
+"six_steps":[
+{"recipe":"FP32","steps":[
+  {"step":0,"loss":5.368022918701172,"reference":5.367998123168945,"allowed":1e-3,"within":true},
+  {"step":1,"loss":1.3347729047139485,"reference":1.3349194526672363,"allowed":1e-3,"within":true},
+  {"step":2,"loss":0.010226567586263021,"reference":0.010223583318293095,"allowed":1e-3,"within":true},
+  {"step":3,"loss":0.00054931640625,"reference":0.0005481285625137389,"allowed":1e-3,"within":true},
+  {"step":4,"loss":0.0004488627115885417,"reference":0.0004481189826037735,"allowed":1e-3,"within":true},
+  {"step":5,"loss":0.0004564921061197917,"reference":0.00045564654283225536,"allowed":1e-3,"within":true}]},
+{"recipe":"BF16","steps":[
+  {"step":0,"loss":5.382641156514485,"reference":5.367998123168945,"allowed":4.826689383263825e-1,"within":true},
+  {"step":1,"loss":2.7668479283650718,"reference":1.3349194526672363,"allowed":1.2003062225173806e-1,"within":false},
+  {"step":2,"loss":0.16553560892740884,"reference":0.010223583318293095,"allowed":4.21303922818268e-3,"within":false},
+  {"step":3,"loss":0.014505386352539063,"reference":0.0005481285625137389,"allowed":3.7008507735842563e-4,"within":false},
+  {"step":4,"loss":0.001969019571940104,"reference":0.0004481189826037735,"allowed":3.106777579199496e-4,"within":false},
+  {"step":5,"loss":0.0028530756632486978,"reference":0.00045564654283225536,"allowed":3.1521406134648873e-4,"within":false}]},
+{"recipe":"FP16, loss x 1024","steps":[
+  {"step":0,"loss":5.367469469706218,"reference":5.367998123168945,"allowed":6.0333617290797815e-2,"within":true},
+  {"step":1,"loss":1.3720838228861492,"reference":1.3349194526672363,"allowed":1.5003827781467258e-2,"within":false},
+  {"step":2,"loss":0.012057622273763021,"reference":0.010223583318293095,"allowed":5.26629903522835e-4,"within":false},
+  {"step":3,"loss":0.0005782445271809896,"reference":0.0005481285625137389,"allowed":4.6260634669803204e-5,"within":true},
+  {"step":4,"loss":0.0004892349243164063,"reference":0.0004481189826037735,"allowed":3.88347197399937e-5,"within":false},
+  {"step":5,"loss":0.0004717508951822917,"reference":0.00045564654283225536,"allowed":3.940175766831109e-5,"within":true}]}
+]
+}
