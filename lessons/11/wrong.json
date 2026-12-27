@@ -1,0 +1,105 @@
+{
+ "start_files": {
+  "fuse.rs": "src/fuse.rs"
+ },
+ "wrong": [
+  {
+   "name": "as many numbers is taken for the same shape",
+   "file": "src/fuse.rs",
+   "right": "size(&self.commands[0]) == size(next)",
+   "wrong": "self.commands[0].result().len() == next.result().len()",
+   "caught_by": "blank_1_the_same_shape_walks_together"
+  },
+  {
+   "name": "a second sum joins although it has to read the row again",
+   "file": "src/fuse.rs",
+   "right": "            && !(sums && self.is_late(next))\n",
+   "wrong": "",
+   "caught_by": "blank_1_a_second_sum_has_to_wait"
+  },
+  {
+   "name": "only one sum in a kernel, even if they have nothing to do with each other",
+   "file": "src/fuse.rs",
+   "right": "&& !(sums && self.is_late(next))",
+   "wrong": "&& !(sums && self.late.contains(&true))",
+   "caught_by": "blank_1_a_second_sum_has_to_wait"
+  },
+  {
+   "name": "a step writes where another one still reads",
+   "file": "src/fuse.rs",
+   "right": "            && !self.holds(next.result())\n",
+   "wrong": "",
+   "caught_by": "blank_1_nobody_writes_where_another_reads"
+  },
+  {
+   "name": "more blocks of memory than Metal hands out",
+   "file": "src/fuse.rs",
+   "right": "            && tensors + next.tensors.len() <= MOST\n",
+   "wrong": "",
+   "caught_by": "blank_1_not_more_memory_than_metal_allows"
+  },
+  {
+   "name": "a result that somebody still needs is dropped",
+   "file": "src/fuse.rs",
+   "right": "result.holders() > here",
+   "wrong": "result.holders() > here + 1",
+   "caught_by": "blank_2_only_what_somebody_holds"
+  },
+  {
+   "name": "everything is written",
+   "file": "src/fuse.rs",
+   "right": "result.holders() > here",
+   "wrong": "result.holders() >= here",
+   "caught_by": "blank_2_only_what_somebody_holds"
+  },
+  {
+   "name": "a result used twice in the group is taken for one that is needed outside",
+   "file": "src/fuse.rs",
+   "right": "result.holders() > here",
+   "wrong": "result.holders() > here.min(2)",
+   "caught_by": "blank_2_used_twice_in_here"
+  },
+  {
+   "name": "the row that all share is read as if every row had its own",
+   "file": "src/fuse.rs",
+   "right": "From::Row(n) => format!(\"m{n}[c]\")",
+   "wrong": "From::Row(n) => format!(\"m{n}[i]\")",
+   "caught_by": "blank_3_where_a_number_comes_from"
+  },
+  {
+   "name": "the second number is the first one again",
+   "file": "src/fuse.rs",
+   "right": "'B' => name(from[1])",
+   "wrong": "'B' => name(from[0])",
+   "caught_by": "blank_3_where_a_number_comes_from"
+  },
+  {
+   "name": "both sums of a step have the same name",
+   "file": "src/fuse.rs",
+   "right": "'T' => format!(\"t{n}\")",
+   "wrong": "'T' => format!(\"s{n}\")",
+   "caught_by": "blank_3_every_step_has_its_own_sums"
+  },
+  {
+   "name": "a step does not wait although the one before it waits",
+   "file": "src/fuse.rs",
+   "right": "early.contains(n)",
+   "wrong": "early.contains(n) || *n > 0",
+   "caught_by": "blank_4_waiting_is_handed_on"
+  },
+  {
+   "name": "the label does not say how long a row is",
+   "file": "src/fuse.rs",
+   "right": "self.sums() > 0 || shares_a_row",
+   "wrong": "shares_a_row",
+   "caught_by": "blank_5_what_the_label_must_say"
+  },
+  {
+   "name": "a new kernel every time",
+   "file": "src/fuse.rs",
+   "right": "        self.0.insert(shape.clone(), kernel.clone());\n",
+   "wrong": "",
+   "caught_by": "blank_5_made_once"
+  }
+ ]
+}
