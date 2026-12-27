@@ -11,7 +11,8 @@
 //!   sh examples/peak/measure.sh <folder>                              # everything with a clock
 //!
 //! Every time is kept in out/replay (as peak-*) once it was measured in a good moment, and starting again repeats only
-//! the others. After a change of the engine, delete those files.
+//! the others. After a change of the engine, delete those files. With the word `now` at the end, ladder and strip do
+//! not wait for a quiet GPU, write to out/ and not to film/, and everything is provisional.
 
 mod answers;
 #[path = "../replay/bench.rs"]
@@ -136,8 +137,14 @@ fn patience(seconds: u64) -> std::time::Duration {
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // With `now` at the end it does not wait for a quiet GPU, writes to out/ and not to film/, and is provisional.
+    let now = args.pop_if(|word| word == "now").is_some();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let quiet = || {
+        idle::Quiet::new(patience(if now { 0 } else { 120 }), patience(if now { 0 } else { 3 * 3600 }), &[])
+    };
+    let place = |file: &str| format!("{}/{file}", if now { "out" } else { "film" });
     match args[..] {
         ["check"] => save("film/peak-check.json", None, &check()?)?,
         ["nano"] => {
@@ -150,16 +157,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         ["count", folder] => save("film/peak-count.json", None, &count::count(folder)?)?,
         ["ladder", folder] => {
-            let chip = chip::Chip::new(idle::Quiet::new(patience(120), patience(3 * 3600), &[]));
-            let bench = bench::Bench::new(&chip, "peak-step");
+            let chip = chip::Chip::new(quiet());
+            let bench = bench::Bench::new(&chip, if now { "peak-step-now" } else { "peak-step" });
             let rest = steps::ladder(&bench, folder)?;
-            save("film/peak-step.json", Some(bench.provisional.get()), &rest)?;
+            save(&place("peak-step.json"), Some(bench.provisional.get() || now), &rest)?;
         }
         ["strip", folder] => {
-            let chip = chip::Chip::new(idle::Quiet::new(patience(120), patience(3 * 3600), &[]));
-            let bench = bench::Bench::new(&chip, "peak-strip");
+            let chip = chip::Chip::new(quiet());
+            let bench = bench::Bench::new(&chip, if now { "peak-strip-now" } else { "peak-strip" });
             let rest = steps::strip(&bench, folder)?;
-            save("film/gap-13.json", Some(bench.provisional.get()), &rest)?;
+            save(&place("gap-13.json"), Some(bench.provisional.get() || now), &rest)?;
         }
         _ => return Err("see the first lines of examples/peak/main.rs".into()),
     }

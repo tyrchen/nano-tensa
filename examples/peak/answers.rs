@@ -14,6 +14,11 @@ fn ids(json: &Json) -> Vec<u32> {
     json.list().iter().filter_map(Json::number).map(|n| n as u32).collect()
 }
 
+/// A number for JSON: infinity and no number are null.
+fn number(x: f64) -> String {
+    if x.is_finite() { format!("{x:e}") } else { "null".into() }
+}
+
 /// The recipes against the answers, and FP16 with other scales to see what scaling does.
 fn recipes() -> [(&'static str, Recipe); 6] {
     [
@@ -73,8 +78,10 @@ pub fn answers(folder: &str, answers: &str) -> Result<String, Box<dyn Error>> {
                 allowed.map_or("-".into(), |a| format!("{a:.2e}"))
             );
             rows.push(format!(
-                "{{\"recipe\":{name:?},\"gradients\":{},\"furthest\":{furthest:e},\"middle\":{middle:e},\"allowed\":{},\"within\":{within},\"numbers_not_zero_in_the_answer\":{alive},\"became_zero\":{zero},\"ran_over\":{broken}}}",
+                "{{\"recipe\":{name:?},\"gradients\":{},\"furthest\":{},\"middle\":{},\"allowed\":{},\"within\":{within},\"numbers_not_zero_in_the_answer\":{alive},\"became_zero\":{zero},\"ran_over\":{broken}}}",
                 names.len(),
+                number(furthest),
+                number(middle),
                 allowed.map_or("null".into(), |a| format!("{a:e}"))
             ));
         }

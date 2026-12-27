@@ -126,13 +126,10 @@ pub fn ladder(bench: &Bench, folder: &str) -> Result<String, Box<dyn Error>> {
     }
     // More tokens in a step.
     let piece = 1024;
-    let texts: Vec<&[u32]> = (0..4).map(|n| &text[n * (piece + 1)..(n + 1) * (piece + 1)]).collect();
-    let together = |n: usize| texts[..n].concat();
-    let (two, four) = (together(2), together(4));
+    let texts: Vec<&[u32]> = (0..2).map(|n| &text[n * (piece + 1)..(n + 1) * (piece + 1)]).collect();
+    let two = texts[..2].concat();
     measure("two texts in one batch", Some(Recipe::BF16), &[&two], 2);
     measure("two texts, gathered", Some(Recipe::BF16), &texts[..2], 1);
-    measure("four texts, gathered", Some(Recipe::BF16), &texts, 1);
-    measure("four texts in one batch", Some(Recipe::BF16), &[&four], 4);
     Ok(format!("\"rungs\":[\n{}\n]", rows.join(",\n")))
 }
 
