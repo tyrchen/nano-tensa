@@ -4,6 +4,7 @@
 //!   cargo run --release --example fuse                                      # chain, tiny, small: film/fuse.json
 //!   cargo run --release --example fuse -- token <folder> <4-bit folder>     # one token: film/fuse-token.json
 //!   cargo run --release --example fuse -- step <folder>                     # a training step: film/fuse-step.json
+//!   sh examples/fuse/measure.sh <folder> <4-bit folder>                   # all of it, and the numbers of the episode
 //!
 //! Every time is kept in out/fuse once it was measured in a good moment, and starting again repeats only the others.
 //! After a change of a kernel, delete those files.
