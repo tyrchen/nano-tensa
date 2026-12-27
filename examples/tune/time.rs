@@ -1,4 +1,5 @@
-//! How long is a training step? The same eight poems, four ways. Needs a quiet GPU, and waits for it.
+//! How long is a training step? The same eight poems, three ways. Needs a quiet GPU, and waits
+//! for it, but not long: the machine may be shared. With `now` it does not wait, and the numbers are provisional.
 
 use crate::bench::Bench;
 use crate::chip::Chip;
@@ -15,6 +16,8 @@ use std::error::Error;
 use std::time::{Duration, Instant};
 
 const RUNS: [usize; 2] = [2, 7];
+/// Seconds to wait for one number, and for all of them.
+const PATIENCE: [u64; 2] = [40, 180];
 
 /// Milliseconds on the wall and on the GPU's own clock.
 fn both(bench: &Bench, gpu: &Gpu, name: &str, work: &mut dyn FnMut()) -> String {
@@ -35,8 +38,9 @@ fn both(bench: &Bench, gpu: &Gpu, name: &str, work: &mut dyn FnMut()) -> String 
     format!("{{\"what\":{name:?},\n \"wall\":{{{}}},\n \"gpu\":{{{}}}}}", wall.json, on_the_gpu.json)
 }
 
-pub fn time(folder: &str, four: &str) -> Result<(), Box<dyn Error>> {
-    let chip = Chip::new(Quiet::new(Duration::from_secs(20 * 60), Duration::from_secs(360 * 60), &[]));
+pub fn time(folder: &str, four: &str, now: bool) -> Result<(), Box<dyn Error>> {
+    let [one, all] = PATIENCE.map(|seconds| Duration::from_secs(if now { 0 } else { seconds }));
+    let chip = Chip::new(Quiet::new(one, all, &[]));
     let bench = Bench::new(&chip, "tune");
     let lab = Lab::new(folder, None)?;
     let gpu = &lab.gpu;

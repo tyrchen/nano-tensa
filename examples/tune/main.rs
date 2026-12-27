@@ -7,7 +7,7 @@
 //!   cargo run --release --example tune -- check <folder> <4-bit folder>        # is it right? film/tune-check.json
 //!   cargo run --release --example tune -- run <folder> <4-bit folder> <answers of episode 5> [minutes]
 //!                                                                              # teach and judge: film/tune.json
-//!   cargo run --release --example tune -- time <folder> <4-bit folder>         # how long a step takes: film/tune-time.json
+//!   cargo run --release --example tune -- time <folder> <4-bit folder> [now]   # how long a step takes: film/tune-time.json
 //!   sh examples/tune/measure.sh <folder> <4-bit folder> <answers of episode 5> # the last two, and the numbers of the episode
 //!
 //! `run` keeps every answer and every hundred steps in out/tune and goes on where it was. When the minutes are over it
@@ -84,7 +84,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["count", folder, four] => count::count(folder, four),
         ["look", folder] => run::look(folder),
         ["check", folder, four] => check::check(folder, four),
-        ["time", folder, four] => time::time(folder, four),
+        ["time", folder, four] => time::time(folder, four, false),
+        ["time", folder, four, "now"] => time::time(folder, four, true),
         ["run", folder, four, answers] => run::run(folder, four, answers, None),
         ["run", folder, four, answers, minutes] => {
             let done = run::run(folder, four, answers, Some(minutes.parse()?));
