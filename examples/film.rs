@@ -5,6 +5,7 @@ use nano_tensa::bench;
 use nano_tensa::data::{END, Rng, Vocab, load_poems};
 use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::model::{CONFIG, Model};
+use nano_tensa::product::Way;
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{AdamW, OPENING, TEMPERATURE, total};
 use nano_tensa::write::{probabilities, write_poem};
@@ -20,7 +21,7 @@ const LAYER: usize = 0;
 const HEAD: usize = 0;
 
 fn main() -> std::io::Result<()> {
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let vocab = Vocab::load();
     let model = Model::load(&gpu, "out/model.bin")?;
     fs::create_dir_all("film")?;
@@ -117,7 +118,7 @@ fn copying(vocab: &Vocab, generated: &[String]) -> std::io::Result<()> {
 
 /// One step forward, one step back, and one update, with the real numbers.
 fn trace(gpu: &Gpu, vocab: &Vocab, model: &Model) -> std::io::Result<()> {
-    gpu.tiled.set(false); // the film shows the naive kernel
+    gpu.way.set(Way::Plain); // the film shows the naive kernel
     let poem = &load_poems("data/val.txt", vocab)[TRACE_POEM];
     let tokens = [&[END], &poem[..TRACE_CHARS]].concat();
     let targets = &poem[..=TRACE_CHARS];
@@ -215,14 +216,14 @@ fn trace(gpu: &Gpu, vocab: &Vocab, model: &Model) -> std::io::Result<()> {
             numbers(&losses)
         ),
     )?;
-    gpu.tiled.set(true);
+    gpu.way.set(Way::Tiled);
     Ok(())
 }
 
 fn speed(gpu: &Gpu) -> std::io::Result<()> {
     let mut speeds = vec![bench::ceiling(gpu)];
     for n in [64, 128, 256, 512, 1024, 2048] {
-        speeds.extend([false, true].map(|tiled| bench::matmul(gpu, n, tiled)));
+        speeds.extend([Way::Plain, Way::Tiled].map(|way| bench::matmul(gpu, n, way)));
     }
     let rows: Vec<String> = speeds
         .iter()

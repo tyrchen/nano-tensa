@@ -56,6 +56,27 @@ kernel void matmul_tiled(device const float* a [[buffer(0)]],
     for (uint i = 0; i < 4; i++) ((device packed_float4*)(C + i * p.cols))[0] = sum[i];
 }
 
+// One row times a matrix that lies on its side. A SIMD group of 32 threads works on one cell: side by side
+// they fetch a row of B, four numbers each, and add up what they have at the end.
+kernel void matmul_one_row(device const float* a [[buffer(0)]],
+                           device const float* b [[buffer(1)]],
+                           device float* c [[buffer(2)]],
+                           constant MatMul& p [[buffer(3)]],
+                           uint cell [[threadgroup_position_in_grid]],
+                           uint lane [[thread_index_in_simdgroup]]) {
+    device const float* B = b + cell * p.b_col;
+    uint fours = p.inner / 4;
+    float4 sums = 0;
+    for (uint i = lane; i < fours; i += 32) {
+        sums += float4(((device const packed_float4*)a)[i]) * float4(((device const packed_float4*)B)[i]);
+    }
+    float sum = sums.x + sums.y + sums.z + sums.w;
+    uint k = fours * 4 + lane; // up to three numbers are left over
+    if (k < p.inner) sum += a[k] * B[k];
+    sum = simd_sum(sum);
+    if (lane == 0) c[cell] = sum;
+}
+
 // ---------- one thread per number ----------
 
 kernel void add(device const float* a, device const float* b, device float* y,

@@ -16,6 +16,8 @@ mod gpu;
 mod json;
 #[cfg_attr(feature = "solution", path = "../../src/model.rs")]
 mod model;
+#[path = "../../src/product.rs"]
+mod product;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]
@@ -37,7 +39,7 @@ const MINE: &str = "out/lesson-03";
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize| args.get(i).map(String::as_str);
-    let gpu = gpu::Gpu::new();
+    let gpu = gpu::Gpu::as_filmed();
     if arg(0) == Some("train") {
         return Ok(train::train(&gpu, arg(1).unwrap_or("300").parse()?, MINE)?);
     }

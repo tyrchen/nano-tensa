@@ -18,7 +18,7 @@ const RATE: f32 = 1e-4;
 const HEAD: usize = 0;
 
 fn main() -> std::io::Result<()> {
-    let (gpu, vocab) = (Gpu::new(), Vocab::load());
+    let (gpu, vocab) = (Gpu::as_filmed(), Vocab::load());
     let model = Model::load(&gpu, "out/model.bin")?;
     let held_out = load_poems("data/val.txt", &vocab);
     let [poem, prompt, other] = [POEM, PROMPT, "春风"].map(|text| vocab.encode(text).unwrap());

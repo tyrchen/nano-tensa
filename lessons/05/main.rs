@@ -18,6 +18,8 @@ mod json;
 mod kernels;
 #[cfg_attr(feature = "solution", path = "../../src/model.rs")]
 mod model;
+#[path = "../../src/product.rs"]
+mod product;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]

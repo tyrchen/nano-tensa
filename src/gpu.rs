@@ -1,5 +1,6 @@
 //! The GPU: memory, tensors, and a queue of kernels to run.
 
+use crate::product::{Shape, Way, choose};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
@@ -11,6 +12,7 @@ use std::rc::Rc;
 
 type Object<T> = Retained<ProtocolObject<T>>;
 type Pool = Rc<RefCell<HashMap<usize, Vec<Object<dyn MTLBuffer>>>>>;
+type Kernels = HashMap<String, Object<dyn MTLComputePipelineState>>;
 type Open = (Object<dyn MTLCommandBuffer>, Object<dyn MTLComputeCommandEncoder>);
 
 /// A block of memory that the CPU and the GPU share. Dropping it returns it to the pool.
@@ -52,13 +54,15 @@ impl Tensor {
 pub struct Gpu {
     device: Object<dyn MTLDevice>,
     queue: Object<dyn MTLCommandQueue>,
-    kernels: HashMap<String, Object<dyn MTLComputePipelineState>>,
+    kernels: Kernels,
     open: RefCell<Option<Open>>,
     pool: Pool,
     /// Time the GPU itself has spent working, from its own clock.
     pub seconds: Cell<f64>,
-    /// Use the tiled matmul where the shape allows it.
-    pub tiled: Cell<bool>,
+    /// How to multiply matrices.
+    pub way: Cell<Way>,
+    /// Why the matrix units cannot be used, if they cannot.
+    pub no_units: Option<String>,
 }
 
 /// A panic can leave an encoder open, and Metal ends the whole program if nobody closes it.
@@ -78,27 +82,49 @@ impl Default for Gpu {
 
 impl Gpu {
     pub fn new() -> Gpu {
+        Gpu::with_sources(include_str!("kernels.metal"), include_str!("blocks.metal"))
+    }
+
+    /// The engine as it was in episodes 1 to 6. The examples that made the numbers of those films use it,
+    /// so that they still measure the same thing.
+    pub fn as_filmed() -> Gpu {
         Gpu::with_kernels(include_str!("kernels.metal"))
     }
 
-    /// The lessons put their own kernels in place of some of the engine's.
+    /// The same for the lessons of those episodes: they put their own kernels in place of some of the engine's.
     pub fn with_kernels(source: &str) -> Gpu {
+        let gpu = Gpu::with_sources(source, include_str!("blocks.metal"));
+        gpu.way.set(Way::Tiled);
+        gpu
+    }
+
+    /// The second file needs Metal 4. Without it the engine still runs, only slower.
+    pub fn with_sources(kernels: &str, blocks: &str) -> Gpu {
         let device = MTLCreateSystemDefaultDevice().expect("this program needs a Metal GPU");
-        let source = NSString::from_str(source);
-        let library = device.newLibraryWithSource_options_error(&source, None).expect("kernels");
-        let compile = |name: Retained<NSString>| {
-            let function = library.newFunctionWithName(&name).unwrap();
-            let kernel = device.newComputePipelineStateWithFunction_error(&function).unwrap();
-            (name.to_string(), kernel)
+        let compile = |source: &str| -> Result<Kernels, String> {
+            let source = NSString::from_str(source);
+            let library =
+                device.newLibraryWithSource_options_error(&source, None).map_err(|e| e.to_string())?;
+            let kernel = |name: Retained<NSString>| {
+                let function = library.newFunctionWithName(&name).ok_or("no such kernel")?;
+                let kernel = device.newComputePipelineStateWithFunction_error(&function);
+                Ok((name.to_string(), kernel.map_err(|e| e.to_string())?))
+            };
+            library.functionNames().into_iter().map(kernel).collect()
         };
+        let mut kernels = compile(kernels).expect("kernels");
+        let blocks = compile(blocks);
+        let no_units = blocks.as_ref().err().cloned();
+        kernels.extend(blocks.unwrap_or_default());
         Gpu {
-            kernels: library.functionNames().into_iter().map(compile).collect(),
+            kernels,
             queue: device.newCommandQueue().unwrap(),
             device,
             open: RefCell::default(),
             pool: Pool::default(),
             seconds: Cell::new(0.0),
-            tiled: Cell::new(true),
+            way: Cell::new(Way::Best),
+            no_units,
         }
     }
 
@@ -203,11 +229,14 @@ impl Gpu {
         let sizes = [rows * inner, inner * cols];
         let [[ar, ac], [br, bc], [a_size, b_size]] = [a_step, b_step, sizes];
         let params = [rows, cols, inner, ar, ac, a_size, br, bc, b_size].map(|n| n as u32);
-        if self.tiled.get() && [rows, cols, inner].iter().all(|n| n % 4 == 0) {
-            self.run("matmul_tiled", &[a, b, &c], &params, [cols / 4, rows / 4, batch]);
-        } else {
-            self.run("matmul", &[a, b, &c], &params, [cols, rows, batch]);
+        let shape = Shape { batch, rows, cols, inner, flip_b };
+        let (mut kernel, grid) = choose(self.way.get(), self.no_units.is_none(), shape);
+        if kernel == "matmul_blocks" {
+            // The matrix units want to know when they are compiled which matrix is flipped.
+            kernel = [["matmul_blocks", "matmul_blocks_b"], ["matmul_blocks_a", "matmul_blocks_ab"]]
+                [usize::from(flip_a)][usize::from(flip_b)];
         }
+        self.run(kernel, &[a, b, &c], &params, grid);
         c
     }
 }

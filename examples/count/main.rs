@@ -153,7 +153,7 @@ fn main() -> std::io::Result<()> {
 
 /// Let the real engine train one step and write one character, and compare every command.
 fn check(shape: &Shape, step: Work, next: Work) -> String {
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let spy = Spy::new(&gpu);
     let model = Model::new(&gpu, CONFIG, SEED);
     let poems = load_poems("data/train.txt", &Vocab::load());
@@ -194,7 +194,7 @@ fn check_open() -> String {
         family: Family::Qwen3,
         ..model::tiny()
     };
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let spy = Spy::new(&gpu);
     let model = Model::new(&gpu, shape.engine_config().unwrap(), SEED);
     let mut optimizer = AdamW::new(&gpu, &model);

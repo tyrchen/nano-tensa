@@ -94,6 +94,7 @@ impl Spy {
         let kernels = [
             ("matmul", 3),
             ("matmul_tiled", 3),
+            ("matmul_one_row", 3),
             ("add", 3),
             ("relu", 2),
             ("relu_back", 3),
@@ -114,11 +115,15 @@ impl Spy {
             ("rotate", 3),
         ];
         let scraps: Vec<_> = (0..4).map(|_| gpu.tensor(&[0.0; 64], [1, 1, 64])).collect();
-        for (name, tensors) in kernels {
+        // Without Metal 4 the engine has no matrix units, and never sends these.
+        let blocks = ["matmul_blocks", "matmul_blocks_a", "matmul_blocks_b", "matmul_blocks_ab"];
+        let blocks = blocks.map(|name| (name, 3)).into_iter().filter(|_| gpu.no_units.is_none());
+        let kernels: Vec<(&str, usize)> = kernels.into_iter().chain(blocks).collect();
+        for &(name, tensors) in &kernels {
             gpu.run(name, &scraps.iter().take(tensors).collect::<Vec<_>>(), &[1; 9], [1, 1, 1]);
         }
         gpu.wait();
-        let names = LOG.take().iter().zip(kernels).map(|(seen, (name, _))| (seen.pipeline, name)).collect();
+        let names = LOG.take().iter().zip(&kernels).map(|(seen, (name, _))| (seen.pipeline, *name)).collect();
         Spy { names }
     }
 
@@ -149,7 +154,8 @@ pub fn compare(paper: &[Command], seen: &[Seen]) -> usize {
         assert_eq!((p.kernel, p.grid, &p.buffers), (s.kernel, s.grid, &s.buffers), "command {i}");
         if s.kernel.starts_with("matmul") {
             let [rows, cols, inner] = [0, 1, 2].map(|n| s.params[n] as usize);
-            assert_eq!(p.multiplications, s.grid[2] * rows * cols * inner, "command {i}");
+            let batch = s.buffers[0] / 4 / s.params[5] as usize;
+            assert_eq!(p.multiplications, batch * rows * cols * inner, "command {i}");
             products += p.multiplications;
         }
     }

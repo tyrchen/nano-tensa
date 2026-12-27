@@ -21,6 +21,8 @@ mod kernels;
 mod limits;
 #[path = "../../src/model.rs"]
 mod model;
+#[path = "../../src/product.rs"]
+mod product;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]

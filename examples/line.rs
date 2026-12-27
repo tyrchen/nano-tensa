@@ -29,7 +29,7 @@ fn main() -> std::io::Result<()> {
     if std::env::args().any(|word| word == "measure") {
         return measure();
     }
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let parts = [line(&gpu), backward_by_hand(&gpu), curve(&gpu)];
     fs::write("film/line.json", format!("{{{}}}\n", parts.join(",\n")))
 }
@@ -41,7 +41,7 @@ fn main() -> std::io::Result<()> {
 fn time_writing(count: usize) -> [f64; 2] {
     let clock = Instant::now();
     let ms = || clock.elapsed().as_secs_f64() * 1000.0;
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let model = Model::load(&gpu, "out/model.bin").expect("train first");
     let ready = ms();
     let (mut cache, mut rng, mut next) = (vec![None; model.config.layers], Rng(1), END);
@@ -66,7 +66,7 @@ fn measure() -> std::io::Result<()> {
         busy.push(gpu_busy());
     }
     let provisional = busy.iter().any(|&percent| percent > 20);
-    let (machine, date) = (Gpu::new().name(), shell("date '+%Y-%m-%d %H:%M'"));
+    let (machine, date) = (Gpu::as_filmed().name(), shell("date '+%Y-%m-%d %H:%M'"));
     let head = format!(
         "\"machine\":{machine:?},\"date\":{date:?},\"provisional\":{provisional},\n\
          \"gpu_busy_percent_between_rounds\":{busy:?}"

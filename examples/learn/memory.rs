@@ -84,7 +84,7 @@ pub fn memory(lab: &Lab) -> io::Result<()> {
         let places: Vec<u32> = (0..inputs.len()).map(|i| (i % CONFIG.context) as u32).collect();
 
         // A fresh GPU has an empty pool, so growth is what this one pass needs.
-        let gpu = Gpu::new();
+        let gpu = Gpu::as_filmed();
         let model = Model::new(&gpu, CONFIG, SEED);
         let ids = [&inputs, &places].map(|ids| gpu.ids(ids));
         let before = allocated();
@@ -92,7 +92,7 @@ pub fn memory(lab: &Lab) -> io::Result<()> {
         let without_tape = allocated() - before;
         let expected = gpu.read(&bare);
 
-        let gpu = Gpu::new();
+        let gpu = Gpu::as_filmed();
         let model = Model::new(&gpu, CONFIG, SEED);
         let mut optimizer = AdamW::new(&gpu, &model);
         let ids = [&inputs, &targets].map(|ids| gpu.ids(ids));

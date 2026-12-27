@@ -69,7 +69,7 @@ fn main() -> io::Result<()> {
         words.iter().map(String::as_str).filter(|w| !["smoke", "now"].contains(w)).collect();
     assert!(chosen.iter().all(|w| PARTS.contains(w)), "parts: {PARTS:?}");
 
-    let (gpu, vocab) = (Gpu::new(), Vocab::load());
+    let (gpu, vocab) = (Gpu::as_filmed(), Vocab::load());
     let (poems, held_out) = (load_poems("data/train.txt", &vocab), load_poems("data/val.txt", &vocab));
     assert_eq!((poems.len(), held_out.len(), vocab.len()), (28536, 1475, CONFIG.vocab), "other data");
     let lab = Lab { gpu, vocab, poems, held_out, smoke, now };

@@ -9,6 +9,7 @@ use crate::open::{WHOLE, same_as_the_engine, write_many};
 use nano_tensa::data::{END, Rng};
 use nano_tensa::gpu::Gpu;
 use nano_tensa::model::{CONFIG, Cache, Config, Model, Parts};
+use nano_tensa::product::Way;
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{SEED, TEMPERATURE};
 use nano_tensa::write::{sample, write_poem};
@@ -130,7 +131,7 @@ fn sweep(lab: &Lab, chip: &Chip, label: &str, model: &Model, gpu: &Gpu, places: 
 
 /// Write to the end of the context and see what stays behind in the memory pool.
 fn growth(config: Config, characters: usize) -> String {
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let model = Model::new(&gpu, config, SEED);
     let mut cache: Cache = vec![None; config.layers];
     gpu.wait();
@@ -171,7 +172,7 @@ pub fn cache(lab: &Lab) -> io::Result<()> {
         if with != without[0] {
             // The tiled matmul adds up in another order than the plain one, and only the way without a cache
             // ever uses it. Does the difference go away when both use the plain one?
-            lab.gpu.tiled.set(false);
+            lab.gpu.way.set(Way::Plain);
             let plain = [true, false].map(|cached| {
                 write_many(
                     &lab.gpu,
@@ -184,7 +185,7 @@ pub fn cache(lab: &Lab) -> io::Result<()> {
                 )
                 .remove(0)
             });
-            lab.gpu.tiled.set(true);
+            lab.gpu.way.set(Way::Tiled);
             let at = with.iter().zip(&without[0]).take_while(|(a, b)| a == b).count();
             different.push(format!(
                 "{{\"seed\":{seed},\"with\":{:?},\"without\":{:?},\"first_different_character\":{},\"same_when_both_use_the_plain_matmul\":{}}}",
@@ -214,7 +215,7 @@ pub fn cache(lab: &Lab) -> io::Result<()> {
     let chip = Chip::new(Quiet::new(patience[0], patience[1], &[]));
     let small = sweep(lab, &chip, "nano", &model, &lab.gpu, &[0, 3, 4, 7, 8, 15, 16, 31, 32, 47, 48, 62, 63]);
     let large = {
-        let gpu = Gpu::new();
+        let gpu = Gpu::as_filmed();
         let larger = Model::new(&gpu, LARGER, SEED);
         sweep(
             lab,

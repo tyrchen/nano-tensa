@@ -4,6 +4,7 @@ use nano_tensa::data::{END, PADDING, Rng, Vocab, batch, load_poems};
 use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::json::Json;
 use nano_tensa::model::{Config, Model, Parts};
+use nano_tensa::product::{Shape, Way, choose};
 use nano_tensa::tape::{Tape, Var};
 use nano_tensa::train::{AdamW, evaluate, forward_loss, total};
 use nano_tensa::words::pieces;
@@ -209,12 +210,26 @@ fn check_model_gradient(config: Config) {
     }
 }
 
-/// Both kernels, in all four transpositions, against three plain loops on the CPU.
+/// Every kernel, in all four transpositions, against three plain loops on the CPU. The sizes meet the edges
+/// of all tiles: 4 x 4, 16 x 32, and rows that 4 numbers at a time or 32 threads do not divide.
 #[test]
 fn matmul_matches_the_cpu() {
     let gpu = Gpu::new();
     let mut rng = Rng(11);
-    for (batch, rows, cols, inner) in [(1, 1, 1, 1), (3, 5, 7, 9), (2, 32, 64, 40), (1, 96, 32, 8)] {
+    for (batch, rows, cols, inner) in [
+        (1, 1, 1, 1),
+        (3, 5, 7, 9),
+        (2, 32, 64, 40),
+        (1, 96, 32, 8),
+        (1, 1, 40, 256),
+        (1, 1, 33, 131),
+        (1, 1, 3, 3),
+        (1, 17, 33, 21),
+        (1, 15, 31, 130),
+        (2, 48, 65, 5),
+        (4, 1, 9, 64),
+        (8, 2, 21, 12),
+    ] {
         let (a, b) = (numbers(&mut rng, batch * rows * inner), numbers(&mut rng, batch * inner * cols));
         let mut expected = vec![0.0; batch * rows * cols];
         for n in 0..batch {
@@ -231,8 +246,11 @@ fn matmul_matches_the_cpu() {
             let cell = |n, i, j| data[(n * rows + j) * cols + i];
             (0..batch * rows * cols).map(|x| cell(x / rows / cols, x / rows % cols, x % rows)).collect()
         };
-        for (flip_a, flip_b, tiled) in (0..8).map(|i| (i & 1 > 0, i & 2 > 0, i & 4 > 0)) {
-            gpu.tiled.set(tiled);
+        for (flip_a, flip_b, way) in [Way::Plain, Way::Tiled, Way::Best]
+            .into_iter()
+            .flat_map(|way| (0..4).map(move |i| (i & 1 > 0, i & 2 > 0, way)))
+        {
+            gpu.way.set(way);
             let x = if flip_a {
                 gpu.tensor(&flip(&a, rows, inner), [batch, inner, rows])
             } else {
@@ -246,6 +264,25 @@ fn matmul_matches_the_cpu() {
             close(&gpu.read(&gpu.matmul(&x, flip_a, &y, flip_b)), &expected, 1e-4);
         }
     }
+}
+
+#[test]
+fn the_shape_chooses_the_kernel() {
+    let best = |units, [batch, rows, cols, inner]: [usize; 4], flip_b| {
+        choose(Way::Best, units, Shape { batch, rows, cols, inner, flip_b })
+    };
+    // Writing one token with Qwen3: the weights lie on their side.
+    assert_eq!(best(true, [1, 1, 3072, 1024], true), ("matmul_one_row", [32 * 3072, 1, 1]));
+    // The small model keeps them upright.
+    assert_eq!(best(true, [1, 1, 1024, 256], false), ("matmul_blocks", [32 * 32, 1, 1]));
+    // Training. 151,936 columns are 4,748 blocks, 130 rows are 9: the last one sticks out.
+    assert_eq!(best(true, [1, 130, 151_936, 1024], true), ("matmul_blocks", [32 * 9 * 4748, 1, 1]));
+    assert_eq!(best(true, [256, 64, 64, 64], true), ("matmul_blocks", [32 * 256 * 4 * 2, 1, 1]));
+    // Attention while writing stays as it was.
+    assert_eq!(best(true, [8, 2, 1025, 128], true), ("matmul", [1025, 2, 8]));
+    // Without the matrix units: the tiles of the first episodes.
+    assert_eq!(best(false, [1, 128, 1024, 1024], true), ("matmul_tiled", [256, 32, 1]));
+    assert_eq!(best(false, [1, 127, 1024, 1024], true), ("matmul", [1024, 127, 1]));
 }
 
 fn scores(gpu: &Gpu, model: &Model, tokens: &[u32]) -> Vec<f32> {
