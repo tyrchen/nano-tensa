@@ -108,6 +108,25 @@ __global__ void read_shared(const float4* x, float4* out, Walk p) {
     out[i] = sum;
 }
 
+// The same memory, read by ldmatrix, the instruction that feeds the Tensor Cores: 32 rows of 16 bytes at a
+// time, `apart` bytes from one row to the next. This is where the banks of shared memory show.
+constexpr int LOADS = 8;
+__global__ void read_fragments(unsigned* out, int rounds, int apart) {
+    __shared__ __half near[4096 * 2];
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    for (int n = threadIdx.x; n < 8192; n += blockDim.x) near[n] = __float2half(n % 1000);
+    __syncthreads();
+    unsigned r[4], sum = 0;
+    for (int s = SLIP; s < rounds; s++) {
+#pragma unroll
+        for (int j = 0; j < LOADS; j++) {
+            ldmatrix<false>(r, near + i % 32 * (apart / 2) + j * 8);
+            sum += r[0] + r[1] + r[2] + r[3];
+        }
+    }
+    out[i] = sum;
+}
+
 __global__ void fill(float* x, size_t count) {
     for (size_t i = blockIdx.x * blockDim.x + threadIdx.x; i < count; i += (size_t)gridDim.x * blockDim.x)
         x[i] = mix(i) % 8;
@@ -163,6 +182,29 @@ template <int CHAINS> void check_products(Checks& checks) {
         }
     }
     checks.see("products x" + std::to_string(CHAINS), right);
+    OK(cudaFree(out));
+}
+
+// Thread `lane` gets two halves from row lane / 4 of each of the four 8 x 8 matrices.
+void check_fragments(Checks& checks) {
+    const int rounds = 3, apart = 80;
+    unsigned* out = on_gpu<unsigned>(BLOCK);
+    read_fragments<<<1, BLOCK>>>(out, rounds, apart);
+    auto got = from_gpu(out, BLOCK);
+    bool right = true;
+    for (int i = 0; i < BLOCK; i++) {
+        int lane = i % 32;
+        unsigned sum = 0;
+        for (int j = 0; j < LOADS; j++) for (int matrix = 0; matrix < 4; matrix++) {
+            int at = (matrix * 8 + lane / 4) * (apart / 2) + j * 8 + lane % 4 * 2;
+            __half two[2] = {__float2half_rn(at % 1000), __float2half_rn((at + 1) % 1000)};
+            unsigned both;
+            memcpy(&both, two, 4);
+            sum += both * rounds;
+        }
+        right &= got[i] == sum;
+    }
+    checks.see("read_fragments", right);
     OK(cudaFree(out));
 }
 
@@ -257,6 +299,12 @@ void time_moving(Report& report) {
     Walk near = walk(16 << 10);
     auto ms = measure([&] { read_shared<<<blocks, BLOCK>>>((float4*)x, out, near); });
     report.add(Row().text("what", "read_shared").num("kilobytes", 16).num("moved_bytes", moved(near)).speed(ms, moved(near), "gb_per_s"));
+    for (int apart : {16, 32, 64, 80, 128, 144}) {
+        const int rounds = 2048;
+        double bytes = 512.0 * LOADS * rounds * warps;
+        ms = measure([&] { read_fragments<<<blocks, BLOCK>>>((unsigned*)out, rounds, apart); });
+        report.add(Row().text("what", "read_fragments").num("bytes_from_row_to_row", apart).num("moved_bytes", bytes).speed(ms, bytes, "gb_per_s"));
+    }
     Walk p = walk(most);
     ms = measure([&] { write<<<blocks, BLOCK>>>((float4*)y, p); });
     report.add(Row().text("what", "write").num("kilobytes", most >> 10).num("moved_bytes", moved(p)).speed(ms, moved(p), "gb_per_s"));
@@ -291,5 +339,6 @@ int main(int argc, char** argv) {
     check_products<1>(checks);
     check_products<8>(checks);
     check_moving(checks);
+    check_fragments(checks);
     return checks.result();
 }

@@ -43,11 +43,19 @@ __global__ void tiled(const half* a, const half* b, half* c, int n, int line) {
 
 // A block computes ROWS x COLS cells and takes DEPTH columns of A and rows of B at a time. Every warp
 // computes WARP_ROWS x WARP_COLS of the cells. `near` has room for STAGES tiles.
-template <int R, int C, int D, int WR, int WC, int S> struct Shape {
+//
+// SPARE is the number of unused halves after every row in shared memory. That memory is 32 banks wide, 128
+// bytes, and a bank serves one address at a time. Without spare room the 8 rows of a small matrix all begin
+// in the same bank and have to queue; with 8 halves, each row begins 16 bytes further along and all are
+// served at once.
+template <int R, int C, int D, int WR, int WC, int S, int SPARE = 8> struct Shape {
     static constexpr int ROWS = R, COLS = C, DEPTH = D, WARP_ROWS = WR, WARP_COLS = WC, STAGES = S;
     static constexpr int THREADS = R / WR * (C / WC) * 32;
-    static constexpr int TILE = R * D + D * C;            // halves in a tile of A and a tile of B
-    static constexpr int EACH = TILE / 8 / THREADS;       // moves of 16 bytes per thread and tile
+    static constexpr int LINE_A = D + SPARE, LINE_B = C + SPARE;
+    static constexpr int TILE = R * LINE_A + D * LINE_B;     // halves of shared memory for a tile of A and one of B
+    static constexpr int MOVES = (R * D + D * C) / 8;        // of 16 bytes, to fill it
+    static constexpr int EACH = MOVES / THREADS;             // for one thread
+    using Unpadded = Shape<R, C, D, WR, WC, S, 0>;
 };
 extern __shared__ half near[];
 
@@ -60,16 +68,16 @@ template <class S> struct Held {
 template <class S> __device__ __forceinline__ void fetch(Held<S>& held, const half* tile, int k) {
     int warp = threadIdx.x / 32, row = threadIdx.x % 8, part = threadIdx.x % 32 / 8, half_k = part % (K / 8) * 8;
     int across = part / (K / 8) * 8; // the parts first fill K, then go on to other rows of A or columns of B
-    const half* A = tile + warp / (S::COLS / S::WARP_COLS) * S::WARP_ROWS * S::DEPTH + k;
-    const half* B = tile + S::ROWS * S::DEPTH + k * S::COLS + warp % (S::COLS / S::WARP_COLS) * S::WARP_COLS;
+    const half* A = tile + warp / (S::COLS / S::WARP_COLS) * S::WARP_ROWS * S::LINE_A + k;
+    const half* B = tile + S::ROWS * S::LINE_A + k * S::LINE_B + warp % (S::COLS / S::WARP_COLS) * S::WARP_COLS;
 #pragma unroll
     for (int i = 0; i < S::WARP_ROWS; i += 256 / K) {
-        if (K == 16) ldmatrix<false>(&held.a[i / 16 * K / 4], A + (i + part % 2 * 8 + row) * S::DEPTH + part / 2 * 8);
-        else ldmatrix<false>(&held.a[i / 16 * K / 4], A + (i + across + row) * S::DEPTH);
+        if (K == 16) ldmatrix<false>(&held.a[i / 16 * K / 4], A + (i + part % 2 * 8 + row) * S::LINE_A + part / 2 * 8);
+        else ldmatrix<false>(&held.a[i / 16 * K / 4], A + (i + across + row) * S::LINE_A);
     }
 #pragma unroll
     for (int j = 0; j < S::WARP_COLS; j += 256 / K)
-        ldmatrix<true>(&held.b[j / 8 * K / 8], B + (half_k + row) * S::COLS + j + across);
+        ldmatrix<true>(&held.b[j / 8 * K / 8], B + (half_k + row) * S::LINE_B + j + across);
 }
 
 template <class S> using Sums = float[S::WARP_ROWS / 16][S::WARP_COLS / 8][4];
@@ -97,6 +105,14 @@ template <class S> __device__ __forceinline__ const uint4* far(const half* a, co
     i -= in_a;
     return (const uint4*)(b + (k + i / (S::COLS / 8)) * line + blockIdx.x * S::COLS + i % (S::COLS / 8) * 8);
 }
+// And where they go in shared memory.
+template <class S> __device__ __forceinline__ uint4* place(int stage, int i) {
+    int in_a = S::ROWS * S::DEPTH / 8;
+    half* tile = near + stage * S::TILE;
+    if (i < in_a) return (uint4*)(tile + i / (S::DEPTH / 8) * S::LINE_A + i % (S::DEPTH / 8) * 8);
+    i -= in_a;
+    return (uint4*)(tile + S::ROWS * S::LINE_A + i / (S::COLS / 8) * S::LINE_B + i % (S::COLS / 8) * 8);
+}
 
 template <class S> __device__ __forceinline__ void write_out(const Sums<S>& c, half* out, int line) {
     int warp = threadIdx.x / 32, lane = threadIdx.x % 32, across = S::COLS / S::WARP_COLS;
@@ -117,7 +133,7 @@ template <class S> __global__ void tensor(const half* a, const half* b, half* c,
     Sums<S> sums = {};
     int tiles = (n + S::DEPTH - 1) / S::DEPTH - SLIP;
     for (int t = 0; t < tiles; t++) {
-        for (int i = threadIdx.x; i < S::TILE / 8; i += S::THREADS) ((uint4*)near)[i] = *far<S>(a, b, t, i, line);
+        for (int i = threadIdx.x; i < S::MOVES; i += S::THREADS) *place<S>(0, i) = *far<S>(a, b, t, i, line);
         __syncthreads();
         multiply_tile<S>(sums, near);
         __syncthreads();
@@ -132,18 +148,17 @@ template <class S, bool MOVE, bool COMPUTE> __global__ void two_level(const half
     Sums<S> sums = {};
     uint4 coming[S::EACH];
     int tiles = (n + S::DEPTH - 1) / S::DEPTH - SLIP;
-    for (int i = threadIdx.x; i < S::TILE / 8; i += S::THREADS)
-        ((uint4*)near)[i] = ((uint4*)(near + S::TILE))[i] = *far<S>(a, b, 0, i, line);
+    for (int i = threadIdx.x; i < S::MOVES; i += S::THREADS) *place<S>(0, i) = *far<S>(a, b, 0, i, line);
     for (int t = 0; t < tiles; t++) {
         __syncthreads();
         bool more = MOVE && t + 1 < tiles;
 #pragma unroll
         for (int e = 0; e < S::EACH; e++) // the loads set off; nobody waits for them yet
             if (more) coming[e] = *far<S>(a, b, t + 1, threadIdx.x + e * S::THREADS, line);
-        if (COMPUTE) multiply_tile<S>(sums, near + t % 2 * S::TILE);
+        if (COMPUTE) multiply_tile<S>(sums, near + (MOVE ? t % 2 : 0) * S::TILE);
 #pragma unroll
         for (int e = 0; e < S::EACH; e++)
-            if (more) ((uint4*)(near + (t + 1) % 2 * S::TILE))[threadIdx.x + e * S::THREADS] = coming[e];
+            if (more) *place<S>((t + 1) % 2, threadIdx.x + e * S::THREADS) = coming[e];
     }
     write_out<S>(sums, c, line);
 }
@@ -155,7 +170,7 @@ template <class S> __device__ __forceinline__ void set_off(const half* a, const 
 #pragma unroll
     for (int e = 0; e < S::EACH; e++) {
         int i = threadIdx.x + e * S::THREADS;
-        unsigned to = __cvta_generic_to_shared((uint4*)(near + t % S::STAGES * S::TILE) + i);
+        unsigned to = __cvta_generic_to_shared(place<S>(t % S::STAGES, i));
         asm volatile("cp.async.cg.shared.global [%0], [%1], 16;" :: "r"(to), "l"(far<S>(a, b, t, i, line)));
     }
 }
@@ -246,8 +261,8 @@ Version one_per_cell(const char* name, void (*kernel)(const half*, const half*, 
 
 template <class S> Version blocks_of(const char* name, void (*kernel)(const half*, const half*, half*, int, int), int stages) {
     char shape[100];
-    snprintf(shape, sizeof shape, "block %dx%dx%d, warp %dx%d, %d threads, %d stages, %zu KB shared", S::ROWS, S::COLS,
-             S::DEPTH, S::WARP_ROWS, S::WARP_COLS, S::THREADS, stages, stages * S::TILE * sizeof(half) / 1024);
+    snprintf(shape, sizeof shape, "block %dx%dx%d, warp %dx%d, %d threads, %d stages, %zu bytes shared", S::ROWS, S::COLS,
+             S::DEPTH, S::WARP_ROWS, S::WARP_COLS, S::THREADS, stages, stages * S::TILE * sizeof(half));
     OK(cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, stages * S::TILE * sizeof(half)));
     return {name, shape, [=](Problem p) {
         dim3 blocks((p.n + S::COLS - 1) / S::COLS, (p.n + S::ROWS - 1) / S::ROWS);
@@ -261,10 +276,14 @@ template <class S> std::vector<Version> family() {
         blocks_of<S>("two_level", two_level<S, true, true>, 2),
 #if SM >= 80
         blocks_of<S>("three_level", three_level<S, true, true>, S::STAGES),
+        blocks_of<typename S::Unpadded>("three_level, rows unpadded", three_level<typename S::Unpadded, true, true>, S::STAGES),
         blocks_of<S>("only_compute", three_level<S, false, true>, S::STAGES),
+        blocks_of<typename S::Unpadded>("only_compute, rows unpadded", three_level<typename S::Unpadded, false, true>, S::STAGES),
         blocks_of<S>("only_move", three_level<S, true, false>, S::STAGES),
 #else
+        blocks_of<typename S::Unpadded>("two_level, rows unpadded", two_level<typename S::Unpadded, true, true>, 2),
         blocks_of<S>("only_compute", two_level<S, false, true>, 2),
+        blocks_of<typename S::Unpadded>("only_compute, rows unpadded", two_level<typename S::Unpadded, false, true>, 2),
         blocks_of<S>("only_move", two_level<S, true, false>, 2),
 #endif
     };
@@ -274,12 +293,14 @@ std::vector<std::vector<Version>> families() {
     return {
         family<Shape<128, 128, 32, 64, 32, 3>>(),
         family<Shape<128, 128, 32, 64, 64, 3>>(),
+        family<Shape<128, 256, 32, 64, 64, 3>>(),
 #if SM >= 80
         family<Shape<128, 128, 32, 64, 32, 4>>(),
-        family<Shape<128, 128, 64, 64, 64, 3>>(),
-        family<Shape<128, 256, 32, 64, 64, 3>>(),
-        family<Shape<128, 256, 32, 64, 64, 4>>(),
+        family<Shape<128, 128, 32, 64, 64, 4>>(),
         family<Shape<256, 128, 32, 64, 64, 3>>(),
+#else
+        family<Shape<128, 128, 16, 64, 64, 3>>(),
+        family<Shape<128, 256, 16, 64, 64, 3>>(),
 #endif
     };
 }

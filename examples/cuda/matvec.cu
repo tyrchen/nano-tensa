@@ -14,7 +14,8 @@ struct Half {
     static constexpr int EACH = 8;
     static constexpr const char* NAME = "fp16";
     __host__ __device__ static void open(uint4 raw, half, float* w) {
-        const half* h = (const half*)&raw;
+        half h[8];
+        memcpy(h, &raw, 16);
 #pragma unroll
         for (int i = 0; i < 8; i++) w[i] = __half2float(h[i]);
     }
@@ -67,10 +68,13 @@ __global__ void matvec(const uint4* weights, const half* scales, const float* x,
 
 // The 16 bytes with number i, the same on both sides.
 template <class F> __host__ __device__ uint4 raw(unsigned long long i) {
-    uint4 r;
-    if (F::EACH == 4) for (int j = 0; j < 4; j++) ((float*)&r)[j] = dense(i * 4 + j);
-    if (F::EACH == 8) for (int j = 0; j < 8; j++) ((half*)&r)[j] = __float2half(dense(i * 8 + j));
-    if (F::EACH == 32) r = {mix(i * 4), mix(i * 4 + 1), mix(i * 4 + 2), mix(i * 4 + 3)};
+    uint4 r = {mix(i * 4), mix(i * 4 + 1), mix(i * 4 + 2), mix(i * 4 + 3)};
+    float full[4];
+    half halves[8];
+    if (F::EACH == 4) for (int j = 0; j < 4; j++) full[j] = dense(i * 4 + j);
+    if (F::EACH == 8) for (int j = 0; j < 8; j++) halves[j] = __float2half(dense(i * 8 + j));
+    if (F::EACH == 4) memcpy(&r, full, 16);
+    if (F::EACH == 8) memcpy(&r, halves, 16);
     return r;
 }
 __host__ __device__ inline half scale(unsigned long long i) { return __float2half(0.05f + mix(i + 5) % 1000 / 10000.0f); }

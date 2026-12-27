@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
         return checks.result();
     }
     Report report;
-    for (int rounds : {1, 1000, 10000, 100000}) {
+    for (int rounds : {1, 100, 1000, 10000}) {
         Runner r(rounds);
         for (const char* way : WAYS) {
             // Without the profiler: the whole list by the CPU's clock, and how long the CPU was busy with it.

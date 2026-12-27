@@ -9,32 +9,51 @@ constexpr int MINE = 16, TILE = 64; // a block answers for MINE rows and walks p
 constexpr int PARTS = 8, THREADS = MINE * PARTS; // PARTS threads share the work of one row
 constexpr float SCALE = 0.125f;     // 1 / sqrt(D)
 
-__device__ __forceinline__ float dot(const float* a, const float* b) {
+// A vector is moved as FOURS times four floats. In shared memory a row has four floats to spare, so that
+// rows do not all begin in the same bank (see Shape in matmul.cu).
+constexpr int FOURS = D / 4;
+typedef float4 Vector[FOURS + 1];
+
+__device__ __forceinline__ float dot(const float4* a, const float4* b) {
     float sum = 0;
 #pragma unroll
-    for (int d = 0; d < D; d++) sum += a[d] * b[d];
+    for (int d = 0; d < FOURS; d++) sum += a[d].x * b[d].x + a[d].y * b[d].y + a[d].z * b[d].z + a[d].w * b[d].w;
     return sum;
 }
-__device__ __forceinline__ void add(float* to, float times, const float* x) {
+__device__ __forceinline__ void scale(float4* x, float by) {
 #pragma unroll
-    for (int d = 0; d < D; d++) to[d] += times * x[d];
+    for (int d = 0; d < FOURS; d++) x[d].x *= by, x[d].y *= by, x[d].z *= by, x[d].w *= by;
 }
+__device__ __forceinline__ void add(float4* to, float times, const float4* x) {
+#pragma unroll
+    for (int d = 0; d < FOURS; d++) {
+        float4 v = x[d];
+        to[d].x += times * v.x, to[d].y += times * v.y, to[d].z += times * v.z, to[d].w += times * v.w;
+    }
+}
+__device__ __forceinline__ const float4* vector(const float* x, int row) { return (const float4*)(x + (size_t)row * D); }
+
 // All threads of a block copy rows from the card's memory; rows after the last are left alone.
-__device__ __forceinline__ void bring(float near[][D], const float* x, int first, int rows, int n) {
-    for (int i = threadIdx.x; i < rows * D / 4; i += THREADS)
-        if (first + i / (D / 4) < n) ((float4*)near)[i] = ((const float4*)(x + (size_t)first * D))[i];
+__device__ __forceinline__ void bring(Vector* near, const float* x, int first, int rows, int n) {
+    for (int i = threadIdx.x; i < rows * FOURS; i += THREADS) {
+        int row = i / FOURS, d = i % FOURS;
+        if (first + row < n) near[row][d] = vector(x, first + row)[d];
+    }
 }
-// The PARTS threads of a row add up their pieces, and one of them writes the row.
-__device__ __forceinline__ void gather(float pieces[][D], float* mine, float* out) {
+// The PARTS threads of a row add up their pieces, and each writes a part of the row.
+__device__ __forceinline__ void gather(Vector* pieces, const float4* mine, float* out) {
     int row = threadIdx.x % MINE, part = threadIdx.x / MINE;
     __syncthreads();
 #pragma unroll
-    for (int d = 0; d < D; d++) pieces[part * MINE + row][d] = mine[d];
+    for (int d = 0; d < FOURS; d++) pieces[part * MINE + row][d] = mine[d];
     __syncthreads();
-    for (int d = part; d < D; d += PARTS) {
-        float sum = 0;
-        for (int p = 0; p < PARTS; p++) sum += pieces[p * MINE + row][d];
-        out[(size_t)(blockIdx.x * MINE + row) * D + d] = sum;
+    for (int d = part; d < FOURS; d += PARTS) {
+        float4 sum = {};
+        for (int p = 0; p < PARTS; p++) {
+            float4 v = pieces[p * MINE + row][d];
+            sum.x += v.x, sum.y += v.y, sum.z += v.z, sum.w += v.w;
+        }
+        ((float4*)vector(out, blockIdx.x * MINE + row))[d] = sum;
     }
 }
 
@@ -43,10 +62,12 @@ __device__ __forceinline__ void gather(float pieces[][D], float* mine, float* ou
 // Softmax needs the largest score of a row before it can begin. So begin with the largest one so far,
 // and whenever a larger one turns up, shrink everything that has been added until then.
 __global__ void look(const float* q, const float* k, const float* v, float* y, float* top, float* total, int n) {
-    __shared__ float Q[MINE][D], X[2 * TILE][D], tops[THREADS], totals[THREADS];
-    float (*K)[D] = X, (*V)[D] = X + TILE;
+    __shared__ Vector Q[MINE], X[2 * TILE];
+    __shared__ float tops[THREADS], totals[THREADS];
+    Vector *K = X, *V = X + TILE;
     int mine = threadIdx.x % MINE, part = threadIdx.x / MINE, first = blockIdx.x * MINE, row = first + mine;
-    float best = -INFINITY, sum = 0, out[D] = {};
+    float best = -INFINITY, sum = 0;
+    float4 out[FOURS] = {};
     bring(Q, q, first, MINE, n);
     for (int t = 0; t < first + MINE; t += TILE) {
         bring(K, k, t, TILE, n);
@@ -57,8 +78,7 @@ __global__ void look(const float* q, const float* k, const float* v, float* y, f
             if (score > best) {
                 float shrink = expf(best - score);
                 sum *= shrink;
-#pragma unroll
-                for (int d = 0; d < D; d++) out[d] *= shrink;
+                scale(out, shrink);
                 best = score;
             }
             float weight = expf(score - best);
@@ -74,8 +94,7 @@ __global__ void look(const float* q, const float* k, const float* v, float* y, f
     for (int p = 0; p < PARTS; p++) most = fmaxf(most, tops[p * MINE + mine]);
     for (int p = 0; p < PARTS; p++) all += totals[p * MINE + mine] * expf(tops[p * MINE + mine] - most);
     float share = expf(best - most) / all;
-#pragma unroll
-    for (int d = 0; d < D; d++) out[d] *= share;
+    scale(out, share);
     gather(X, out, y);
     if (part == 0) top[row] = most, total[row] = all; // two numbers per row are all that is kept
 }
@@ -86,20 +105,21 @@ __global__ void look(const float* q, const float* k, const float* v, float* y, f
 // Rows: every query collects from the keys it has looked at.
 __global__ void back_q(const float* q, const float* k, const float* v, const float* y, const float* dy,
                        const float* top, const float* total, float* dq, int n) {
-    __shared__ float Q[MINE][D], G[MINE][D], X[2 * TILE][D];
-    float (*K)[D] = X, (*V)[D] = X + TILE;
+    __shared__ Vector Q[MINE], G[MINE], X[2 * TILE];
+    Vector *K = X, *V = X + TILE;
     int mine = threadIdx.x % MINE, part = threadIdx.x / MINE, first = blockIdx.x * MINE, row = first + mine;
-    float out[D] = {}, most = top[row], all = total[row];
+    float most = top[row], inverse = 1 / total[row];
+    float4 out[FOURS] = {};
     bring(Q, q, first, MINE, n);
     bring(G, dy, first, MINE, n);
     __syncthreads();
-    float middle = dot(G[mine], y + (size_t)row * D) * (1 - SLIP);
+    float middle = dot(G[mine], vector(y, row)) * (1 - SLIP);
     for (int t = 0; t < first + MINE; t += TILE) {
         bring(K, k, t, TILE, n);
         bring(V, v, t, TILE, n);
         __syncthreads();
         for (int j = part; j < TILE && t + j <= row; j += PARTS) {
-            float p = expf(dot(Q[mine], K[j]) * SCALE - most) / all;
+            float p = expf(dot(Q[mine], K[j]) * SCALE - most) * inverse;
             add(out, p * (dot(G[mine], V[j]) - middle) * SCALE, K[j]);
         }
         __syncthreads();
@@ -110,10 +130,11 @@ __global__ void back_q(const float* q, const float* k, const float* v, const flo
 // Columns: every key and value collects from the queries that have looked at it.
 __global__ void back_kv(const float* q, const float* k, const float* v, const float* y, const float* dy,
                         const float* top, const float* total, float* dk, float* dv, int n) {
-    __shared__ float K[MINE][D], V[MINE][D], X[2 * TILE][D], most[TILE], all[TILE], middle[TILE];
-    float (*Q)[D] = X, (*G)[D] = X + TILE;
+    __shared__ Vector K[MINE], V[MINE], X[2 * TILE];
+    __shared__ float most[TILE], inverse[TILE], middle[TILE];
+    Vector *Q = X, *G = X + TILE;
     int mine = threadIdx.x % MINE, part = threadIdx.x / MINE, first = blockIdx.x * MINE, column = first + mine;
-    float out_k[D] = {}, out_v[D] = {};
+    float4 out_k[FOURS] = {}, out_v[FOURS] = {};
     bring(K, k, first, MINE, n);
     bring(V, v, first, MINE, n);
     for (int t = first / TILE * TILE; t < n; t += TILE) {
@@ -122,13 +143,13 @@ __global__ void back_kv(const float* q, const float* k, const float* v, const fl
         __syncthreads();
         for (int i = threadIdx.x; i < TILE; i += THREADS) {
             if (t + i >= n) continue;
-            most[i] = top[t + i], all[i] = total[t + i];
-            middle[i] = dot(G[i], y + (size_t)(t + i) * D) * (1 - SLIP);
+            most[i] = top[t + i], inverse[i] = 1 / total[t + i];
+            middle[i] = dot(G[i], vector(y, t + i)) * (1 - SLIP);
         }
         __syncthreads();
         for (int i = part; i < TILE && t + i < n; i += PARTS) {
             if (t + i < column) continue;
-            float p = expf(dot(Q[i], K[mine]) * SCALE - most[i]) / all[i];
+            float p = expf(dot(Q[i], K[mine]) * SCALE - most[i]) * inverse[i];
             add(out_k, p * (dot(G[i], V[mine]) - middle[i]) * SCALE, Q[i]);
             add(out_v, p, G[i]);
         }
@@ -141,7 +162,7 @@ __global__ void back_kv(const float* q, const float* k, const float* v, const fl
 // ---------- table: the same formulas, one step after another, with n x n numbers in between ----------
 
 __global__ void pairs(const float* a, const float* b, float* table, float scale, int n) {
-    __shared__ float A[MINE][D], B[TILE][D];
+    __shared__ Vector A[MINE], B[TILE];
     int mine = threadIdx.x % MINE, part = threadIdx.x / MINE, first = blockIdx.x * MINE, row = first + mine;
     bring(A, a, first, MINE, n);
     for (int t = 0; t < first + MINE; t += TILE) {
@@ -174,7 +195,7 @@ __global__ void softmax(float* table, int n) {
 // The table starts as dy . v and ends as the gradient of the scores.
 __global__ void score_gradient(const float* p, const float* y, const float* dy, float* table, int n) {
     int row = blockIdx.x;
-    float middle = dot(dy + (size_t)row * D, y + (size_t)row * D) * (1 - SLIP);
+    float middle = dot(vector(dy, row), vector(y, row)) * (1 - SLIP);
     for (int j = threadIdx.x; j <= row; j += THREADS) {
         size_t at = (size_t)row * n + j;
         table[at] = p[at] * (table[at] - middle) * SCALE;
@@ -183,9 +204,9 @@ __global__ void score_gradient(const float* p, const float* y, const float* dy, 
 
 // out = table x X, or with `flip` the transposed table x X.
 template <bool flip> __global__ void weigh(const float* table, const float* x, float* out, int n) {
-    __shared__ float X[2 * TILE][D];
+    __shared__ Vector X[2 * TILE];
     int mine = threadIdx.x % MINE, part = threadIdx.x / MINE, first = blockIdx.x * MINE, me = first + mine;
-    float sum[D] = {};
+    float4 sum[FOURS] = {};
     for (int t = flip ? first / TILE * TILE : 0; t < (flip ? n : first + MINE); t += TILE) {
         bring(X, x, t, TILE, n);
         __syncthreads();
@@ -306,12 +327,6 @@ void check(Checks& checks, int n) {
     }
 }
 
-size_t free_bytes() {
-    size_t left, all;
-    OK(cudaMemGetInfo(&left, &all));
-    return left;
-}
-
 int main(int argc, char** argv) {
     if (!(argc > 2 && has(argc, argv, "measure"))) {
         Checks checks;
@@ -338,11 +353,9 @@ int main(int argc, char** argv) {
                            .text("not_run", "the two tables are larger than the cap").num("cap_bytes", cap));
             continue;
         }
-        size_t before = free_bytes();
         p.make_tables();
-        double taken = double(before - free_bytes());
-        time("table", "forward", taken / 2, [&] { p.table_forward(); });
-        time("table", "backward", taken, [&] { p.table_backward(); });
+        time("table", "forward", tables / 2, [&] { p.table_forward(); });
+        time("table", "backward", tables, [&] { p.table_backward(); });
         // At these sizes the CPU is too slow to say who is right, but the two ways must agree.
         double apart = 0, size = 0;
         auto y2 = from_gpu(p.y, (size_t)n * D), dk2 = from_gpu(p.dk, (size_t)n * D);
