@@ -22,5 +22,20 @@
 {"episode":9,"model":"Qwen/Qwen3-0.6B","date":"2026-12-27 03:57","commit":"e07-5-gffaa169","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; charged; 0:00 remaining present: true","provisional":false,
 "characters_per_second":79.2,"training_step_ms":291.05,
 "writing":{"question_tokens":24,"characters":60,"weight_bytes":335503360,"rounds_ms":[757.326,758.345,755.177,753.086,757.780,751.602,764.689,748.100,775.410],"others_percent":[0.00,1.87,0.00],"attempts":5,"full_pace":true,"steady":true},
-"training":{"texts":1,"tokens_each":128,"steps_per_round":1,"rounds_ms":[292.783,291.050,289.427,294.747,289.732,293.765,291.108,289.910,289.769],"others_percent":[0.00,2.86,1.40],"attempts":5,"full_pace":true,"steady":true}}
+"training":{"texts":1,"tokens_each":128,"steps_per_round":1,"rounds_ms":[292.783,291.050,289.427,294.747,289.732,293.765,291.108,289.910,289.769],"others_percent":[0.00,2.86,1.40],"attempts":5,"full_pace":true,"steady":true}},
+
+{"episode":10,"model":"nano-tensa","date":"2026-12-27 05:32","commit":"e07-11-gf7a52b1","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; charged; 0:00 remaining present: true","provisional":false,
+"characters_per_second":1409.2,"training_step_ms":38.08,
+"writing":{"characters":60,"rounds_ms":[42.825,42.872,42.896,42.633,42.109,42.463,42.577,41.815,42.431],"others_percent":[0.00,0.05,0.00],"attempts":1,"full_pace":true,"steady":true},
+"training":{"poems":64,"characters_each":64,"steps_per_round":10,"rounds_ms":[38.077,38.097,38.100,38.088,38.072,38.068,38.077,38.082,38.064],"others_percent":[0.00,0.00,0.37],"attempts":1,"full_pace":true,"steady":true}},
+
+{"episode":10,"model":"Qwen/Qwen3-0.6B","date":"2026-12-27 05:33","commit":"e07-11-gf7a52b1-dirty","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; charged; 0:00 remaining present: true","provisional":false,
+"characters_per_second":59.8,"training_step_ms":286.64,
+"writing":{"question_tokens":24,"characters":60,"weight_bytes":2384199680,"rounds_ms":[1004.124,1002.791,1002.827,1002.915,1002.921,1003.079,1001.548,1002.360,1002.919],"others_percent":[0.00,0.01,0.00],"attempts":1,"full_pace":true,"steady":true},
+"training":{"texts":1,"tokens_each":128,"steps_per_round":1,"rounds_ms":[286.748,286.519,286.865,286.335,287.275,286.424,286.840,286.436,286.637],"others_percent":[0.00,0.02,0.97],"attempts":1,"full_pace":true,"steady":true}},
+
+{"episode":10,"model":"Qwen/Qwen3-0.6B","date":"2026-12-27 05:33","commit":"e07-11-gf7a52b1-dirty","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; charged; 0:00 remaining present: true","provisional":false,
+"characters_per_second":96.6,"training_step_ms":286.52,
+"writing":{"question_tokens":24,"characters":60,"weight_bytes":335503360,"rounds_ms":[620.704,621.494,620.901,621.838,621.905,621.057,620.997,620.306,620.809],"others_percent":[0.00,0.01,0.00],"attempts":1,"full_pace":true,"steady":true},
+"training":{"texts":1,"tokens_each":128,"steps_per_round":1,"rounds_ms":[286.561,286.757,286.430,286.385,286.495,286.588,286.695,286.469,286.516],"others_percent":[0.00,0.02,0.00],"attempts":1,"full_pace":true,"steady":true}}
 ]
