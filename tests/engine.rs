@@ -293,6 +293,14 @@ fn cache_changes_nothing() {
     }
 }
 
+/// At temperature 0 the likeliest character is taken, whatever the luck.
+#[test]
+fn temperature_zero_takes_the_likeliest() {
+    for seed in 0..50 {
+        assert_eq!(sample(&[0.5, -1.0, 2.0, 1.9], 0.0, &mut Rng(seed)), 2);
+    }
+}
+
 #[test]
 fn batches_line_up() {
     let (inputs, targets) = batch(&[&vec![7, 8], &vec![1, 2, 3, 4]], 4);

@@ -2,7 +2,7 @@
 
 use crate::data::{END, Rng};
 use crate::gpu::Gpu;
-use crate::model::Model;
+use crate::model::{Cache, Model};
 use crate::tape::Tape;
 
 /// Continue `opening` until the poem ends or the context is full. `show` sees every new
@@ -16,7 +16,7 @@ pub fn write_poem(
     mut show: impl FnMut(u32),
 ) -> Vec<u32> {
     let mut poem = opening.to_vec();
-    let mut cache = vec![None; model.config.layers];
+    let mut cache: Cache = vec![None; model.config.layers];
     // First the whole opening at once, then one new character at a time: the cache
     // remembers the keys and values of everything before it.
     let mut new = [&[END], opening].concat();
@@ -35,10 +35,13 @@ pub fn write_poem(
     poem
 }
 
-/// Scores to probabilities. A low temperature favours the likely, a high one the unlikely.
+/// Scores to probabilities. A low temperature favours the likely, a high one the unlikely;
+/// at 0 only the likeliest is left.
 pub fn probabilities(scores: &[f32], temperature: f32) -> Vec<f32> {
     let top = scores.iter().copied().fold(f32::MIN, f32::max);
-    let shares: Vec<f32> = scores.iter().map(|s| ((s - top) / temperature).exp()).collect();
+    // The likeliest always gets exp(0) = 1. Said outright, so that a temperature of 0 works too.
+    let share = |&s: &f32| if s == top { 1.0 } else { ((s - top) / temperature).exp() };
+    let shares: Vec<f32> = scores.iter().map(share).collect();
     let sum: f32 = shares.iter().sum();
     shares.iter().map(|s| s / sum).collect()
 }
