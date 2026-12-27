@@ -37,3 +37,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+# 考试用的新闻
+
+`news_zh.txt` 和 `news_en.txt` 只用来考公开模型(第 9 集),不拿来训练。
+
+- 来源:维基新闻(Wikinews),<https://zh.wikinews.org/> 和 <https://en.wikinews.org/>。
+- 许可:知识共享 署名 4.0(CC BY 4.0),<https://creativecommons.org/licenses/by/4.0/>。
+- 作者:维基新闻的贡献者。每篇的标题、日期和版本号在 `news.json` 里;在网址后面加 `?oldid=版本号`,就能看到原文和作者的名单。
+- 改动:只留正文的段落,去掉标题、图片、表格、脚注和链接,每篇排成一行。
+
+文章都写于 2025 年 6 月以后,而 Qwen3 在 2025 年 4 月发布,所以它训练的时候不可能见过。中文 27 篇,英文 37 篇。中文有简体也有繁体,有几篇写的是同一位旅行家。
+
+`python3 data/news.py` 按版本号重新下载,得到同样的文字;`--list` 重新挑文章。
