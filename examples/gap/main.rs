@@ -3,6 +3,11 @@
 //!
 //!   cargo run --release --example gap -- <model folder>        # wait for a quiet GPU
 //!   cargo run --release --example gap -- <model folder> now    # do not wait; everything is provisional
+//!   cargo run --release --example gap -- <model folder> 7      # the same strip after episode 7
+//!
+//! Episode 6 measured the engine with its first kernels, and that is what runs without the 7: film/gap.json
+//! stays reproducible. With it the engine chooses its best kernels, parts 4 and 5 are left out, and the
+//! result goes to film/gap-07.json.
 //!
 //! Needs film/count.json made with measured limits. The model takes 2.4 GB. Writes film/gap.json.
 //!
@@ -39,6 +44,7 @@ use nano_tensa::data::Rng;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
 use nano_tensa::model::{Cache, Model};
+use nano_tensa::product;
 use nano_tensa::tape::Tape;
 use nano_tensa::words::Words;
 use nano_tensa::write::{pick, write};
@@ -190,6 +196,21 @@ fn kind(command: &Command, shape: &Shape, past: usize) -> &'static str {
     }
 }
 
+/// The paper counts with the kernels of the first six episodes. Which one does the engine send now? While it
+/// writes one token, the weights of an open model lie on their side; the rest are stacks of small products.
+fn choose_again(command: &mut Command, units: bool) {
+    let scale = match command.kernel {
+        "matmul" => 1,
+        "matmul_tiled" => 4,
+        _ => return,
+    };
+    let [cols, rows, batch] = command.grid;
+    let (cols, rows) = (cols * scale, rows * scale);
+    let inner = command.multiplications / (cols * rows * batch);
+    let shape = product::Shape { batch, rows, cols, inner, flip_b: true };
+    (command.kernel, command.grid) = product::choose(product::Way::Best, units, shape);
+}
+
 fn shell(command: &str) -> String {
     let out = Program::new("sh").args(["-c", command]).output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_string()
@@ -197,7 +218,7 @@ fn shell(command: &str) -> String {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let folder = std::env::args().nth(1).ok_or("which model folder?")?;
-    let now = std::env::args().any(|word| word == "now");
+    let [now, seven] = ["now", "7"].map(|wanted| std::env::args().skip(2).any(|word| word == wanted));
     let [patience, together] = if now { [Duration::ZERO; 2] } else { PATIENCE };
     let bench = Bench { chip: Chip::new(Quiet::new(patience, together, &[])), provisional: now.into() };
 
@@ -229,7 +250,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             break;
         }
     }
-    let gpu = Gpu::new();
+    let gpu = if seven { Gpu::new() } else { Gpu::as_filmed() };
     let spy = Spy::new(&gpu);
     let empty = gpu.memory();
     let model = Model::open(&gpu, &folder)?;
@@ -259,7 +280,11 @@ fn main() -> Result<(), Box<dyn Error>> {
         let token = text[past];
 
         // Is the paper right?
-        let paper = on_paper(past);
+        let mut paper = on_paper(past);
+        let named: Vec<&str> = paper.commands.iter().map(|c| kind(c, &shape, past)).collect();
+        if seven {
+            paper.commands.iter_mut().for_each(|command| choose_again(command, gpu.no_units.is_none()));
+        }
         let mut new_cache = cache.clone();
         let mut tape = Tape::new(&gpu);
         let seen = spy.watch_and_hold(|| {
@@ -289,7 +314,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         ));
         if APART.contains(&past) {
             let replay = Replay::new(&bench.chip, &seen);
-            let named: Vec<&str> = paper.commands.iter().map(|c| kind(c, &shape, past)).collect();
             let (kept, _) = bench.runs(
                 1.05,
                 |s: &Spans| s.wall,
@@ -306,14 +330,14 @@ fn main() -> Result<(), Box<dyn Error>> {
                 floor(past),
                 speed,
             ));
-            if past == APART[0] {
+            if past == APART[0] && !seven {
                 changes = change(&bench, &replay, &paper.commands, &seen, &named);
             }
         }
         drop(tape);
         drop(seen);
         gpu.tidy();
-        if past == APART[1] {
+        if past == APART[1] && !seven {
             habits = habit(&bench, &gpu, &model, &cache, token);
         }
     }
@@ -342,7 +366,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let json = format!(
         "{{\"date\":{:?},\"machine\":{:?},\"macos\":{:?},\"power\":{:?},\"model\":\"Qwen/Qwen3-0.6B\",\"numbers\":\"FP32\",\"provisional\":{provisional},\"processor_busy_percent_after\":{processor:.0},\n\
          \"weight_bytes_on_paper\":{paper},\"weight_bytes_in_the_engine\":{weights},\"weight_bytes_on_disk_bf16\":{on_disk},\n\
-         \"check\":[\n{}\n],\n\"one_token\":[\n{}\n],\n\"the_loop_of_the_engine\":[\n{}\n],\n\"apart\":[\n{}\n],\n\"habits\":{habits},\n\"changes\":{changes}}}\n",
+         \"check\":[\n{}\n],\n\"one_token\":[\n{}\n],\n\"the_loop_of_the_engine\":[\n{}\n],\n\"apart\":[\n{}\n],\n{more}}}\n",
         shell("date '+%Y-%m-%d %H:%M'"),
         gpu.name(),
         shell("sw_vers -productVersion"),
@@ -352,10 +376,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         loops.join(",\n"),
         parts.join(",\n"),
         paper = on_paper(0).weight_bytes(),
+        more = if seven {
+            "\"episode\":7".into()
+        } else {
+            format!("\"habits\":{habits},\n\"changes\":{changes}")
+        },
     );
-    std::fs::write("film/gap.json", &json)?;
+    let path = if seven { "film/gap-07.json" } else { "film/gap.json" };
+    std::fs::write(path, &json)?;
     println!("{} measurements were not steady", json.matches("\"steady\":false").count());
-    println!("-> film/gap.json{}", if provisional { "  (暂定)" } else { "" });
+    println!("-> {path}{}", if provisional { "  (暂定)" } else { "" });
     Ok(())
 }
 

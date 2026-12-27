@@ -1,0 +1,107 @@
+{
+ "start_files": {
+  "matmul.metal": "src/kernels.metal",
+  "blocks.metal": "src/blocks.metal",
+  "product.rs": "src/product.rs"
+ },
+ "wrong": [
+  {
+   "name": "the tile begins at row tile.y, not at row 4 tile.y",
+   "file": "src/kernels.metal",
+   "right": "tile.y * 4 * p.a_row",
+   "wrong": "tile.y * p.a_row",
+   "caught_by": "blank_1_many_tiles"
+  },
+  {
+   "name": "A and B change places in the small product",
+   "file": "src/kernels.metal",
+   "right": "sum += top * left;",
+   "wrong": "sum += left * top;",
+   "caught_by": "blank_1_a_tile_by_hand"
+  },
+  {
+   "name": "the sum is replaced instead of continued",
+   "file": "src/kernels.metal",
+   "right": "sum += top * left;",
+   "wrong": "sum = top * left;",
+   "caught_by": "blank_1_many_tiles"
+  },
+  {
+   "name": "every thread reads the whole row, so it counts many times",
+   "file": "src/kernels.metal",
+   "right": "for (uint i = lane; i < fours; i += 32)",
+   "wrong": "for (uint i = lane; i < fours; i += 1)",
+   "caught_by": "blank_2_a_full_round"
+  },
+  {
+   "name": "nobody adds up what the 32 threads have",
+   "file": "src/kernels.metal",
+   "right": "    sum = simd_sum(sum);\n",
+   "wrong": "",
+   "caught_by": "blank_2_a_full_round"
+  },
+  {
+   "name": "the numbers left over at the end of the row are forgotten",
+   "file": "src/kernels.metal",
+   "right": "    if (k < p.inner) sum += a[k] * B[k];\n",
+   "wrong": "",
+   "caught_by": "blank_2_every_length"
+  },
+  {
+   "name": "the place in C is given row first",
+   "file": "src/blocks.metal",
+   "right": "C.slice(col, row)",
+   "wrong": "C.slice(row, col)",
+   "caught_by": "blank_3_whole_blocks"
+  },
+  {
+   "name": "the group begins at column number, not 32 times that",
+   "file": "src/blocks.metal",
+   "right": "int col = x * COLS",
+   "wrong": "int col = x",
+   "caught_by": "blank_3_whole_blocks"
+  },
+  {
+   "name": "B is cut as if it always stood upright",
+   "file": "src/blocks.metal",
+   "right": "auto top = FLIP_B ? B.slice(0, col) : B.slice(col, 0);",
+   "wrong": "auto top = B.slice(col, 0);",
+   "caught_by": "blank_3_matrices_on_their_side"
+  },
+  {
+   "name": "the blocks at the edge are left out",
+   "file": "src/product.rs",
+   "right": "self.rows.div_ceil(BLOCK[0]) * self.cols.div_ceil(BLOCK[1])",
+   "wrong": "(self.rows / BLOCK[0]) * (self.cols / BLOCK[1])",
+   "caught_by": "blank_4_blocks_cover_every_cell"
+  },
+  {
+   "name": "only the first matrix of the stack is computed",
+   "file": "src/product.rs",
+   "right": "self.batch * self.rows",
+   "wrong": "self.rows",
+   "caught_by": "blank_4_blocks_cover_every_cell"
+  },
+  {
+   "name": "the kernel for one row is used although B stands upright",
+   "file": "src/product.rs",
+   "right": "Way::Best if rows == 1 && flip_b",
+   "wrong": "Way::Best if rows == 1",
+   "caught_by": "blank_5_one_row"
+  },
+  {
+   "name": "one row goes to the matrix units: right numbers, but slow",
+   "file": "src/product.rs",
+   "right": "Way::Best if rows == 1 && flip_b",
+   "wrong": "Way::Best if rows == 1 && flip_b && !units",
+   "caught_by": "blank_5_one_row"
+  },
+  {
+   "name": "matrix units are asked for on a Mac that has none",
+   "file": "src/product.rs",
+   "right": "Way::Best if units =>",
+   "wrong": "Way::Best if units || fits =>",
+   "caught_by": "blank_5_many_rows"
+  }
+ ]
+}
