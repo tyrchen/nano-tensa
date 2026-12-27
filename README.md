@@ -16,6 +16,8 @@ cargo run --release bench                # 测矩阵乘法的速度
 cargo run --release --example teach      # 让它单独练一首《静夜思》,看它几步背会
 cargo run --release --example line       # 猜一条直线、量误差、往回推:让程序自己越猜越准
 cargo run --release --example count      # 不用跑模型,先数清每种计算要做几次、搬多少字节
+cargo run --release --example limits     # 量出这块芯片的两条上限:算得多快,搬得多快
+cargo run --release --example limits_check -- <模型文件夹>  # 让真的引擎跑一遍,看离上限还有多远
 cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
 ```
