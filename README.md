@@ -13,14 +13,17 @@ cargo run --release train                # 从头训练 3000 步
 cargo run --release write 春风           # 接着“春风”写一首诗
 cargo run --release write 春风 0.8 1     # 指定温度和种子,每次结果一样
 cargo run --release bench                # 测矩阵乘法的速度
+cargo run --release limits               # 这块芯片上最快能写多快;后面加上模型文件夹,就算那个模型
 cargo run --release --example teach      # 让它单独练一首《静夜思》,看它几步背会
 cargo run --release --example line       # 猜一条直线、量误差、往回推:让程序自己越猜越准
 cargo run --release --example count      # 不用跑模型,先数清每种计算要做几次、搬多少字节
 cargo run --release --example limits     # 量出这块芯片的两条上限:算得多快,搬得多快
 cargo run --release --example limits_check -- <模型文件夹>  # 让真的引擎跑一遍,看离上限还有多远
+cargo run --release --example gap -- <模型文件夹>  # 我们自己的引擎写一个 token,时间一段一段拆开看
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
 cargo run --release --example assemble   # 拿掉一个零件重新训练、看每个头在看什么、换温度、种错缓存(约一小时)
 cargo run --release --example pace -- 3  # 每集结尾报的两个数:每秒写几个字,训练一步多久
+cargo run --release --example pace -- 6 out/qwen3  # 同样两个数,换成公开模型
 sh examples/speed.sh 3                   # 重测第 3 集的全部时间,只改写 film/cache.json 和 film/pace.json
 cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
@@ -45,7 +48,7 @@ cargo run --release chat out/qwen3
 
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;测试不用下载它。
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快。测试都不用下载它。
 
 ## 从哪里读起
 
@@ -63,6 +66,7 @@ cargo run --release chat out/qwen3
 | `src/weights.rs` | 从 safetensors 文件里取出权重 |
 | `src/words.rs` | 分词:从字节开始,一对一对粘起来 |
 | `src/chat.rs` | 对话格式和聊天 |
+| `src/limits.rs` | 在纸上数一遍,再量芯片的两条上限:最快能有多快 |
 
 模型有 421 万个参数:4 层,4 个头,宽 256,一次最多看 64 个字,字表 4,096 个字。
 
