@@ -23,7 +23,7 @@ pub fn write_poem(
     while poem.len() < model.config.context {
         let mut tape = Tape::new(gpu);
         let scores = model.forward(&mut tape, &gpu.ids(&new), 1, Some(&mut cache));
-        let scores = gpu.read(&tape.value(scores));
+        let scores = gpu.read(&tape.finish(scores));
         let next = sample(&scores[scores.len() - model.config.vocab..], temperature, rng);
         if next == END {
             break;
@@ -50,12 +50,11 @@ pub fn write(
     while written.len() < room {
         let mut tape = Tape::new(gpu);
         let scores = model.forward(&mut tape, &gpu.ids(&new), 1, Some(&mut cache));
-        let scores = gpu.read(&tape.value(scores));
+        let scores = gpu.read(&tape.finish(scores));
         let Some(next) = choose(&scores[scores.len() - model.config.vocab..]) else { break };
         written.push(next);
         new = vec![next];
         // The text may grow long, and the old cache would stay in the pool for good.
-        drop(tape);
         gpu.tidy();
     }
     written

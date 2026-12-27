@@ -61,7 +61,7 @@ pub fn evaluate(gpu: &Gpu, model: &Model, poems: &[Vec<u32>]) -> f64 {
     for chunk in poems.iter().collect::<Vec<_>>().chunks(BATCH) {
         let mut tape = Tape::new(gpu);
         let (loss, counted) = forward_loss(&mut tape, model, chunk);
-        sum += total(gpu, &tape.value(loss));
+        sum += total(gpu, &tape.finish(loss));
         count += counted;
     }
     sum / count as f64

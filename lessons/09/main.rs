@@ -17,6 +17,8 @@ mod chat;
 mod data;
 #[cfg_attr(feature = "solution", path = "../../src/four.rs")]
 mod four;
+#[path = "../../src/fuse.rs"]
+mod fuse;
 #[path = "../../src/gpu.rs"]
 mod gpu;
 #[path = "../../src/json.rs"]

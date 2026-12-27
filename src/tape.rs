@@ -3,7 +3,9 @@
 //! Training plays the tape forward, then backward.
 
 use crate::attention::{self, Attention, Place, Way};
+use crate::fuse::Fuse;
 use crate::gpu::{Gpu, Tensor};
+use crate::product::GROUP;
 
 /// A value on the tape, named by its position.
 pub type Var = usize;
@@ -14,16 +16,30 @@ pub struct Node {
     pub value: Tensor,
     pub grad: Option<Tensor>,
     backward: Option<Backward>,
+    /// For `embed`: the table and the ids. Only these rows of the table have a gradient.
+    rows: Option<(Var, Tensor)>,
 }
 
 pub struct Tape<'a> {
     pub gpu: &'a Gpu,
     pub nodes: Vec<Node>,
+    /// Forget every value and gradient as soon as the way back has used it. Then a fused kernel need not write it.
+    forgets: bool,
 }
 
 impl<'a> Tape<'a> {
     pub fn new(gpu: &'a Gpu) -> Tape<'a> {
-        Tape { gpu, nodes: vec![] }
+        Tape { gpu, nodes: vec![], forgets: false }
+    }
+
+    /// For training: after the way back, only the gradients of the inputs and the last value are still there.
+    pub fn forgetful(gpu: &'a Gpu) -> Tape<'a> {
+        Tape { forgets: true, ..Tape::new(gpu) }
+    }
+
+    /// The end of a way without a way back: hand over one value and forget the rest.
+    pub fn finish(self, x: Var) -> Tensor {
+        self.value(x)
     }
 
     pub fn value(&self, x: Var) -> Tensor {
@@ -31,7 +47,7 @@ impl<'a> Tape<'a> {
     }
 
     fn push(&mut self, name: &'static str, value: Tensor, backward: Option<Backward>) -> Var {
-        self.nodes.push(Node { name, value, grad: None, backward });
+        self.nodes.push(Node { name, value, grad: None, backward, rows: None });
         self.nodes.len() - 1
     }
 
@@ -46,6 +62,10 @@ impl<'a> Tape<'a> {
         for i in (0..=from).rev() {
             let node = &self.nodes[i];
             let (Some(grad), Some(backward)) = (&node.grad, &node.backward) else { continue };
+            if self.add_rows(node, grad) {
+                self.forget(i, from);
+                continue;
+            }
             for (input, new) in backward(self.gpu, grad) {
                 // A value used twice receives two gradients: add them.
                 let total = match &self.nodes[input].grad {
@@ -54,7 +74,31 @@ impl<'a> Tape<'a> {
                 };
                 self.nodes[input].grad = Some(total);
             }
+            self.forget(i, from);
         }
+    }
+
+    /// Nobody will ask for this any more.
+    fn forget(&mut self, i: Var, last: Var) {
+        if self.forgets {
+            let value = if i == last { self.value(i) } else { self.gpu.empty([0, 0, 0]) };
+            self.nodes[i] = Node { name: self.nodes[i].name, value, grad: None, backward: None, rows: None };
+        }
+    }
+
+    /// The gradient of `embed` is 0 but for a few rows. If the table has a gradient already, add those rows in place.
+    fn add_rows(&self, node: &Node, grad: &Tensor) -> bool {
+        let Some((table, ids)) = &node.rows else { return false };
+        let Some(total) = &self.nodes[*table].grad else { return false };
+        // Another node may have been handed the same memory as its gradient.
+        let ours =
+            self.nodes.iter().filter_map(|node| node.grad.as_ref()).filter(|x| x.is(total)).count() == 1;
+        if self.gpu.fuse.get() < Fuse::Best || !ours {
+            return false;
+        }
+        let [_, count, cols] = grad.shape;
+        self.gpu.run("embed_add", &[ids, grad, total], &[count as u32, cols as u32], [cols, count, 1]);
+        true
     }
 
     /// C = A x B, or A x Bᵀ.  Back: dA = dC x Bᵀ and dB = Aᵀ x dC.
@@ -87,9 +131,16 @@ impl<'a> Tape<'a> {
         };
         let y = times(self.gpu, &x, &w);
         let backward = move |gpu: &Gpu, dy: &Tensor| {
+            if gpu.fuse.get() > Fuse::Off && w.len() == x.len() {
+                return vec![(a, times(gpu, dy, &w)), (b, times(gpu, dy, &x))]; // nothing to add up
+            }
             let db = gpu.empty(w.shape);
             let params = [w.len() as u32, (x.len() / w.len()) as u32];
-            gpu.run("multiply_back", &[&x, dy, &db], &params, [w.len(), 1, 1]);
+            if gpu.fuse.get() == Fuse::Best {
+                gpu.run_groups("multiply_columns", &[&x, dy, &db], &params, [w.len(), 1], GROUP, &[]);
+            } else {
+                gpu.run("multiply_back", &[&x, dy, &db], &params, [w.len(), 1, 1]);
+            }
             vec![(a, times(gpu, dy, &w)), (b, db)]
         };
         self.push("multiply", y, Some(Box::new(backward)))
@@ -185,7 +236,7 @@ impl<'a> Tape<'a> {
 
     /// One row of the table per id.  Back: each table row adds up the places it was used.
     pub fn embed(&mut self, table: Var, ids: &Tensor) -> Var {
-        let (t, ids) = (self.value(table), ids.clone());
+        let (t, all, ids) = (self.value(table), ids.clone(), ids.clone());
         let [_, rows, cols] = t.shape;
         let y = self.gpu.empty([1, ids.len(), cols]);
         if t.four {
@@ -199,7 +250,9 @@ impl<'a> Tape<'a> {
             gpu.run("embed_back", &[&ids, dy, &dt], &params, [cols, rows, 1]);
             vec![(table, dt)]
         };
-        self.push("embed", y, Some(Box::new(backward)))
+        let var = self.push("embed", y, Some(Box::new(backward)));
+        self.nodes[var].rows = Some((table, all));
+        var
     }
 
     /// [1, batch * chars, dim] to [batch * heads, chars, dim / heads].
@@ -218,6 +271,9 @@ impl<'a> Tape<'a> {
 
     fn swap_axes(&mut self, name: &'static str, a: Var, [m, n, width]: [usize; 3], shape: [usize; 3]) -> Var {
         let swap = move |gpu: &Gpu, x: &Tensor, m: usize, n: usize, shape| {
+            if gpu.fuse.get() > Fuse::Off && (m == 1 || n == 1) {
+                return x.reshape(shape); // every number is in its place already
+            }
             let y = gpu.empty(shape);
             gpu.run("swap_axes", &[x, &y], &[m as u32, n as u32, width as u32, 0], [x.len(), 1, 1]);
             y
@@ -249,7 +305,12 @@ impl<'a> Tape<'a> {
         let x = self.value(a);
         let [_, rows, cols] = x.shape;
         let (loss, dx) = (self.gpu.empty([1, rows, 1]), self.gpu.empty(x.shape));
-        self.gpu.run("cross_entropy", &[&x, targets, &loss, &dx], &[cols as u32], [rows, 1, 1]);
+        let tensors = [&x, targets, &loss, &dx];
+        if self.gpu.fuse.get() == Fuse::Best {
+            self.gpu.run_groups("cross_entropy_row", &tensors, &[cols as u32], [rows, 1], GROUP, &[]);
+        } else {
+            self.gpu.run("cross_entropy", &tensors, &[cols as u32], [rows, 1, 1]);
+        }
         self.push("cross_entropy", loss, Some(Box::new(move |_, _| vec![(a, dx.clone())])))
     }
 }

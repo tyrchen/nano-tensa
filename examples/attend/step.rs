@@ -3,6 +3,7 @@
 
 use crate::chip::Chip;
 use nano_tensa::attention::Attention;
+use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::model::Model;
 use nano_tensa::tape::Tape;
@@ -38,6 +39,7 @@ fn step(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, text: &[u32]) -> [f64; 
 /// Returns what goes into film/attend-step.json.
 pub fn steps(chip: &Chip, folder: &str) -> Result<String, Box<dyn Error>> {
     let gpu = Gpu::new();
+    gpu.fuse.set(Fuse::Off); // as it was in episode 10
     let words = Words::open(&format!("{folder}/tokenizer.json"))?;
     let model = Model::open(&gpu, folder)?;
     let poems = std::fs::read_to_string("data/train.txt")?;

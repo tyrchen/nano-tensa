@@ -61,7 +61,7 @@ pub fn evaluate(gpu: &Gpu, model: &Model, poems: &[Vec<u32>]) -> f64 {
     for chunk in poems.iter().collect::<Vec<_>>().chunks(BATCH) {
         let mut tape = Tape::new(gpu);
         let (loss, counted) = forward_loss(&mut tape, model, chunk);
-        sum += total(gpu, &tape.value(loss));
+        sum += total(gpu, &tape.finish(loss));
         count += counted;
     }
     sum / count as f64
@@ -124,7 +124,7 @@ pub fn train(gpu: &Gpu, steps: usize, folder: &str) -> io::Result<()> {
         }
         let chosen = order.split_off(order.len() - BATCH);
 
-        let mut tape = Tape::new(gpu);
+        let mut tape = Tape::forgetful(gpu);
         let (loss, counted) = forward_loss(&mut tape, &model, &chosen);
         let seed = tape.value(loss); // the end of the tape does not read its seed
         tape.backward(loss, seed);

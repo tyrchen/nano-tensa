@@ -14,6 +14,7 @@ mod round;
 
 use nano_tensa::attention::Attention;
 use nano_tensa::data::Rng;
+use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::json::Json;
 use nano_tensa::model::{Config, Model};
@@ -64,8 +65,9 @@ impl Lab {
             Ok(words.encode(&fs::read_to_string(format!("data/news_{name}.txt"))?))
         };
         let texts = [("zh", text("zh")?), ("en", text("en")?)];
-        // Attention as it was in episode 9.
+        // Attention and the small steps as they were in episode 9.
         let gpu = Gpu::new();
+        gpu.fuse.set(Fuse::Off);
         gpu.attention.set(Attention::Table);
         Ok(Lab {
             folder: folder.into(),

@@ -3,6 +3,7 @@
 //! of four methods, note what passes, and hand the call on. The engine itself is unchanged.
 
 use crate::paper::Command;
+use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
@@ -25,6 +26,12 @@ pub struct Seen {
     pub params: Vec<u32>,
     /// The blocks of memory themselves, if `watch_and_hold` asked for them.
     pub held: Vec<Retained<AnyObject>>,
+    /// The kernel itself, if the memory is held too.
+    #[allow(dead_code)] // only examples/fuse sends a command again without knowing the kernel's name
+    pub kernel_held: Option<Retained<AnyObject>>,
+    /// Bytes of threadgroup memory, place by place.
+    #[allow(dead_code)]
+    pub shared: Vec<usize>,
     pipeline: usize,
 }
 
@@ -33,16 +40,18 @@ thread_local! {
     static LOG: RefCell<Vec<Seen>> = RefCell::default();
     static HOLD: Cell<bool> = Cell::default();
 }
-static ORIGINAL: OnceLock<[Imp; 4]> = OnceLock::new();
+static ORIGINAL: OnceLock<[Imp; 5]> = OnceLock::new();
 
 type Object = *mut AnyObject;
 type SetPipeline = unsafe extern "C-unwind" fn(Object, Sel, Object);
 type SetBuffer = unsafe extern "C-unwind" fn(Object, Sel, *mut AnyObject, usize, usize);
 type SetBytes = unsafe extern "C-unwind" fn(Object, Sel, *const u32, usize, usize);
+type SetShared = unsafe extern "C-unwind" fn(Object, Sel, usize, usize);
 type Dispatch = unsafe extern "C-unwind" fn(Object, Sel, MTLSize, MTLSize);
 
 unsafe extern "C-unwind" fn set_pipeline(this: Object, sel: Sel, pipeline: Object) {
-    NOW.set(Seen { pipeline: pipeline as usize, ..Seen::default() });
+    let kernel_held = if HOLD.get() { unsafe { Retained::retain(pipeline) } } else { None };
+    NOW.set(Seen { pipeline: pipeline as usize, kernel_held, ..Seen::default() });
     unsafe { transmute::<Imp, SetPipeline>(ORIGINAL.get().unwrap()[0])(this, sel, pipeline) }
 }
 
@@ -60,6 +69,11 @@ unsafe extern "C-unwind" fn set_bytes(this: Object, sel: Sel, bytes: *const u32,
     let params = unsafe { std::slice::from_raw_parts(bytes, length / 4) }.to_vec();
     NOW.with_borrow_mut(|now| now.params = params);
     unsafe { transmute::<Imp, SetBytes>(ORIGINAL.get().unwrap()[2])(this, sel, bytes, length, at) }
+}
+
+unsafe extern "C-unwind" fn set_shared(this: Object, sel: Sel, length: usize, at: usize) {
+    NOW.with_borrow_mut(|now| now.shared.push(length));
+    unsafe { transmute::<Imp, SetShared>(ORIGINAL.get().unwrap()[4])(this, sel, length, at) }
 }
 
 unsafe extern "C-unwind" fn dispatch(this: Object, sel: Sel, grid: MTLSize, group: MTLSize) {
@@ -89,6 +103,7 @@ impl Spy {
                 swap(sel!(setBuffer:offset:atIndex:), transmute::<SetBuffer, Imp>(set_buffer)),
                 swap(sel!(setBytes:length:atIndex:), transmute::<SetBytes, Imp>(set_bytes)),
                 swap(sel!(dispatchThreads:threadsPerThreadgroup:), transmute::<Dispatch, Imp>(dispatch)),
+                swap(sel!(setThreadgroupMemoryLength:atIndex:), transmute::<SetShared, Imp>(set_shared)),
             ]
         });
         let kernels = [
@@ -117,7 +132,12 @@ impl Spy {
             ("embed_four", 3),
             ("open_four", 2),
             ("put_rows", 2),
+            ("norm_turn", 4),
+            ("multiply_columns", 3),
+            ("embed_add", 3),
+            ("cross_entropy_row", 4),
         ];
+        let fuse = gpu.fuse.replace(Fuse::Off); // every command as it is, and at once
         LOG.take(); // a Gpu made after an earlier spy has already sent a command of its own
         let scraps: Vec<_> = (0..5).map(|_| gpu.tensor(&[0.0; 64], [1, 1, 64])).collect();
         // Without Metal 4 the engine has no matrix units, and never sends these.
@@ -130,6 +150,7 @@ impl Spy {
         // A kernel whose threads work together.
         gpu.run_groups("attend_row", &scraps.iter().collect::<Vec<_>>(), &[1; 9], [1, 1], 32, &[512, 16]);
         gpu.wait();
+        gpu.fuse.set(fuse);
         let kernels = kernels.iter().chain(&[("attend_row", 5)]);
         let names = LOG.take().iter().zip(kernels).map(|(seen, (name, _))| (seen.pipeline, *name)).collect();
         Spy { names }
@@ -140,7 +161,9 @@ impl Spy {
         LOG.take();
         work();
         let mut log = LOG.with_borrow_mut(take);
-        log.iter_mut().for_each(|seen| seen.kernel = self.names[&seen.pipeline]);
+        // A kernel that src/fuse.rs has written on the spot has no name here.
+        let name = |seen: &Seen| self.names.get(&seen.pipeline).copied().unwrap_or("fused");
+        log.iter_mut().for_each(|seen| seen.kernel = name(seen));
         log
     }
 
