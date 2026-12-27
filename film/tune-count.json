@@ -1,0 +1,11 @@
+{"date":"2026-12-27 12:24","machine":"Apple M5 Pro","macos":"27.0.1","commit":"e10-9-g60c6795",
+"model":"Qwen/Qwen3-0.6B","examples":8,"places":520,"places_that_count":188,"rank":8,"rows":[
+{"what":"all weights learn","four_bits":false,"numbers_that_learn":596049920,"weight_bytes":2384199680,"gradient_bytes":2384199680,"table_bytes":4768399360,"gpu_bytes_before_the_step":7153434624,"gpu_bytes_after_the_step":12049809408,"commands":1971,"products":759,"multiplications":941365002240,"loss":4.401405},
+{"what":"q and v, nothing left out","four_bits":false,"numbers_that_learn":1146880,"weight_bytes":2384199680,"gradient_bytes":2388788992,"table_bytes":9175040,"gpu_bytes_before_the_step":2399059968,"gpu_bytes_after_the_step":7303462912,"commands":2361,"products":1095,"multiplications":943154135040,"loss":4.401405},
+{"what":"q and v","four_bits":false,"numbers_that_learn":1146880,"weight_bytes":2384199680,"gradient_bytes":4587520,"table_bytes":9175040,"gpu_bytes_before_the_step":2399059968,"gpu_bytes_after_the_step":4263804928,"commands":1870,"products":892,"multiplications":630983475200,"loss":4.401406},
+{"what":"q and v of the last four layers","four_bits":false,"numbers_that_learn":163840,"weight_bytes":2384199680,"gradient_bytes":655360,"table_bytes":1310720,"gpu_bytes_before_the_step":2387132416,"gpu_bytes_after_the_step":3222831104,"commands":718,"products":340,"multiplications":426511155200,"loss":4.401406},
+{"what":"q, k, v and o","four_bits":false,"numbers_that_learn":2293760,"weight_bytes":2384199680,"gradient_bytes":9175040,"table_bytes":18350080,"gpu_bytes_before_the_step":2412691456,"gpu_bytes_after_the_step":4409524224,"commands":2489,"products":1228,"multiplications":632837570560,"loss":4.401406},
+{"what":"all seven matrices","four_bits":false,"numbers_that_learn":5046272,"weight_bytes":2384199680,"gradient_bytes":20185088,"table_bytes":40370176,"gpu_bytes_before_the_step":2445721600,"gpu_bytes_after_the_step":4694867968,"commands":3385,"products":1732,"multiplications":637131489280,"loss":4.401406},
+{"what":"q and v, beside 4 bits","four_bits":true,"numbers_that_learn":1146880,"weight_bytes":335503360,"gradient_bytes":4587520,"table_bytes":9175040,"gpu_bytes_before_the_step":350109696,"gpu_bytes_after_the_step":2862350336,"commands":2261,"products":892,"multiplications":630983475200,"loss":4.417343}
+]
+}
