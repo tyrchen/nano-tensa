@@ -7,5 +7,15 @@
 {"episode":3,"model":"nano-tensa","date":"2026-12-27 02:05","commit":"e02-8-gcf1ba20-dirty","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; finishing charge; 0:00 remaining present: true","provisional":false,
 "characters_per_second":417.9,"training_step_ms":67.66,
 "writing":{"characters":60,"rounds_ms":[143.858,143.585,143.153,144.254,143.913,143.019,143.412,144.667,143.460],"others_percent":[0.00,0.02,0.00],"attempts":1,"full_pace":true,"steady":true},
-"training":{"poems":64,"characters_each":64,"steps_per_round":10,"rounds_ms":[67.622,67.643,67.684,67.688,67.622,67.684,67.658,67.629,67.659],"others_percent":[0.00,0.01,0.00],"attempts":1,"full_pace":true,"steady":true}}
+"training":{"poems":64,"characters_each":64,"steps_per_round":10,"rounds_ms":[67.622,67.643,67.684,67.688,67.622,67.684,67.658,67.629,67.659],"others_percent":[0.00,0.01,0.00],"attempts":1,"full_pace":true,"steady":true}},
+
+{"episode":7,"model":"nano-tensa","date":"2026-12-27 02:57","commit":"e02-12-g2c51039","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; charged; 0:00 remaining present: true","provisional":false,
+"characters_per_second":1351.9,"training_step_ms":38.10,
+"writing":{"characters":60,"rounds_ms":[45.437,45.052,43.967,44.749,44.084,44.381,43.802,43.808,44.692],"others_percent":[0.00,0.00,0.20],"attempts":1,"full_pace":true,"steady":true},
+"training":{"poems":64,"characters_each":64,"steps_per_round":10,"rounds_ms":[38.094,38.081,38.091,38.052,38.103,38.549,38.902,38.876,38.829],"others_percent":[0.00,0.05,1.17],"attempts":1,"full_pace":true,"steady":true}},
+
+{"episode":7,"model":"Qwen/Qwen3-0.6B","date":"2026-12-27 02:58","commit":"e02-12-g2c51039-dirty","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 100%; charged; 0:00 remaining present: true","provisional":false,
+"characters_per_second":54.7,"training_step_ms":288.00,
+"writing":{"question_tokens":24,"characters":60,"rounds_ms":[1094.302,1097.219,1108.378,1137.037,1094.832,1095.618,1094.560,1096.080,1106.349],"others_percent":[0.00,0.03,0.00],"attempts":2,"full_pace":true,"steady":true},
+"training":{"texts":1,"tokens_each":128,"steps_per_round":1,"rounds_ms":[286.680,287.722,286.978,286.917,287.999,292.109,290.643,291.365,289.293],"others_percent":[0.00,0.01,0.00],"attempts":1,"full_pace":true,"steady":true}}
 ]

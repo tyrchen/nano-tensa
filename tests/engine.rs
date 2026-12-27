@@ -285,6 +285,18 @@ fn the_shape_chooses_the_kernel() {
     assert_eq!(best(false, [1, 127, 1024, 1024], true), ("matmul", [1024, 127, 1]));
 }
 
+/// An older macOS cannot compile the second file. The engine must run without it and say the same.
+#[test]
+fn a_mac_without_matrix_units_says_the_same() {
+    let old = Gpu::with_sources(include_str!("../src/kernels.metal"), "#include <no_such_file>");
+    assert!(old.no_units.is_some());
+    let tokens: Vec<u32> = (0..21).map(|i| i * 37 % 4096).collect();
+    let [with, without] =
+        [&Gpu::new(), &old].map(|gpu| scores(gpu, &Model::new(gpu, nano_tensa::model::CONFIG, 1), &tokens));
+    let largest = with.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+    assert!(with.iter().zip(&without).all(|(x, y)| (x - y).abs() < 1e-4 * largest));
+}
+
 fn scores(gpu: &Gpu, model: &Model, tokens: &[u32]) -> Vec<f32> {
     let mut tape = Tape::new(gpu);
     let out = model.forward(&mut tape, &gpu.ids(tokens), 1, None);
