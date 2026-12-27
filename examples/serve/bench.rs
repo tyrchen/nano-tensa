@@ -43,7 +43,9 @@ impl Bench<'_> {
         };
         let steady = |all: &Vec<Vec<f64>>| all[runs / 2][0] < 1.03 * all[0][0];
         let (all, note) = self.chip.quiet.moment(fit, work, steady);
-        let good = note.badness() == 0.0 && !self.trial;
+        // Half of the runs in this moment and half in another: somebody else came or went between two of them.
+        let torn = all[runs / 2][0] > 1.2 * all[0][0];
+        let good = note.badness() == 0.0 && !torn && !self.trial;
         let Note { others: [before, during, after], attempts, fit, steady, .. } = note;
         self.provisional.set(self.provisional.get() || !good);
         if !good && !self.trial {
