@@ -28,6 +28,7 @@ cargo run --release --example assemble   # 拿掉一个零件重新训练、看�
 cargo run --release --example pace -- 3  # 每集结尾报的两个数:每秒写几个字,训练一步多久
 cargo run --release --example pace -- 6 out/qwen3  # 同样两个数,换成公开模型
 sh examples/speed.sh 3                   # 重测第 3 集的全部时间,只改写 film/cache.json 和 film/pace.json
+python3 examples/cuda/run.py             # 在英伟达显卡上:六组实验,从两条上限到 CUDA Graph
 cargo run --release --example check      # 张量、步长、自动求导,再种六个错,看哪种检查能抓住
 cargo test --release                     # 检查每一步算得对不对
 ```

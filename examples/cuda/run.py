@@ -103,7 +103,7 @@ def main():
         libraries = []
         if name == "fuse":
             # The driver's own library is often installed without the plain name that the linker looks for.
-            known = re.findall(r"libcuda\.so\S* .*=> (\S+)", output("ldconfig", "-p")) + [
+            known = re.findall(r"libcuda\.so\S* .*=> (\S+)", output("/sbin/ldconfig", "-p")) + [
                 f"{place}/libcuda.so.1" for place in os.environ.get("LD_LIBRARY_PATH", "").split(":") + [
                     "/usr/local/nvidia/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib64-nvidia", "/usr/lib64"]]
             driver_library = next((p for p in known if os.path.exists(p)), None)
