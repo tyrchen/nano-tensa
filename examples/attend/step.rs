@@ -6,6 +6,7 @@ use nano_tensa::attention::Attention;
 use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::model::Model;
+use nano_tensa::replay::Line;
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{AdamW, total};
 use nano_tensa::words::Words;
@@ -40,6 +41,7 @@ fn step(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, text: &[u32]) -> [f64; 
 pub fn steps(chip: &Chip, folder: &str) -> Result<String, Box<dyn Error>> {
     let gpu = Gpu::new();
     gpu.fuse.set(Fuse::Off); // as it was in episode 10
+    gpu.line.set(Line::Stops);
     let words = Words::open(&format!("{folder}/tokenizer.json"))?;
     let model = Model::open(&gpu, folder)?;
     let poems = std::fs::read_to_string("data/train.txt")?;

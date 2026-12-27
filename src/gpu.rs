@@ -4,12 +4,14 @@ use crate::attention::Attention;
 use crate::four;
 use crate::fuse::{self, Fuse, Shelf, Work};
 use crate::product::{GROUP, Shape, Way, choose};
+use crate::replay::{self, Change, Line, Ready, Recording, Touched};
+use crate::timeline::{Timeline, now};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::NSString;
 use objc2_metal::*;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::time::Instant;
@@ -18,7 +20,15 @@ type Object<T> = Retained<ProtocolObject<T>>;
 type Pool = Rc<RefCell<HashMap<usize, Vec<Object<dyn MTLBuffer>>>>>;
 pub type Kernel = Object<dyn MTLComputePipelineState>;
 type Kernels = HashMap<String, Kernel>;
-type Open = (Object<dyn MTLCommandBuffer>, Object<dyn MTLComputeCommandEncoder>);
+
+/// The command buffer that is being written.
+struct Open {
+    commands: Object<dyn MTLCommandBuffer>,
+    encoder: Object<dyn MTLComputeCommandEncoder>,
+    /// Commands in it so far.
+    count: usize,
+    touched: Touched,
+}
 
 /// A block of memory that the CPU and the GPU share. It is only a size until somebody writes into it: a result
 /// that stays inside a kernel never gets any memory. Dropping it returns it to the pool.
@@ -81,6 +91,16 @@ impl Tensor {
         Rc::strong_count(&self.buffer)
     }
 
+    /// A name for its memory, as long as somebody holds it.
+    pub fn id(&self) -> usize {
+        Rc::as_ptr(&self.buffer) as usize
+    }
+
+    /// Nothing was written into it yet: it is only a size.
+    pub fn is_new(&self) -> bool {
+        self.buffer.raw.get().is_none()
+    }
+
     /// Numbers from one matrix of the stack to the next. More than rows x columns in a cache with room to grow.
     pub fn stride(&self) -> usize {
         self.bytes() / 4 / self.shape[0]
@@ -124,6 +144,9 @@ pub struct Gpu {
     list: RefCell<Vec<Command>>,
     fused: RefCell<Shelf<Kernel>>,
     open: RefCell<Option<Open>>,
+    /// Command buffers that the GPU has received and nobody has waited for, and how many were sent altogether.
+    in_flight: RefCell<VecDeque<Object<dyn MTLCommandBuffer>>>,
+    sent: Cell<usize>,
     pool: Pool,
     /// Time the GPU itself has spent working, from its own clock.
     pub seconds: Cell<f64>,
@@ -133,11 +156,23 @@ pub struct Gpu {
     pub attention: Cell<Attention>,
     /// Whether to fuse small steps.
     pub fuse: Cell<Fuse>,
+    /// How to hand commands to the GPU.
+    pub line: Cell<Line>,
+    /// After so many commands a command buffer is sent. From a planned list only the first piece goes ahead of the
+    /// others, and only if the GPU has nothing to do.
+    pub piece: Cell<usize>,
+    /// While a recording is made: what the CPU has uploaded, and the recording.
+    uploads: RefCell<Option<Vec<Tensor>>>,
+    recorded: RefCell<Vec<Recording>>,
+    pub timeline: Timeline,
     /// Time spent on compiling fused kernels.
     pub compiling: Cell<f64>,
     /// Why the matrix units cannot be used, if they cannot.
     pub no_units: Option<String>,
 }
+
+/// See `Gpu::piece`.
+const PIECE: usize = 32;
 
 /// Compile every kernel in a piece of Metal.
 fn compile(device: &ProtocolObject<dyn MTLDevice>, source: &str) -> Result<Kernels, String> {
@@ -154,8 +189,8 @@ fn compile(device: &ProtocolObject<dyn MTLDevice>, source: &str) -> Result<Kerne
 /// A panic can leave an encoder open, and Metal ends the whole program if nobody closes it.
 impl Drop for Gpu {
     fn drop(&mut self) {
-        if let Some((_, encoder)) = self.open.get_mut().take() {
-            encoder.endEncoding();
+        if let Some(open) = self.open.get_mut().take() {
+            open.encoder.endEncoding();
         }
     }
 }
@@ -183,6 +218,7 @@ impl Gpu {
         gpu.way.set(Way::Tiled);
         gpu.attention.set(Attention::Table);
         gpu.fuse.set(Fuse::Off);
+        gpu.line.set(Line::Stops);
         gpu
     }
 
@@ -199,7 +235,9 @@ impl Gpu {
     pub fn with_attention(kernels: &str, blocks: &str, [rows, many_rows]: [&str; 2]) -> Gpu {
         let device = MTLCreateSystemDefaultDevice().expect("this program needs a Metal GPU");
         let compile = |source: &str| compile(&device, source);
-        let mut kernels = compile(&[kernels, rows, include_str!("by_hand.metal")].concat()).expect("kernels");
+        let mut kernels =
+            compile(&[kernels, rows, include_str!("by_hand.metal"), include_str!("ahead.metal")].concat())
+                .expect("kernels");
         let blocks = compile(blocks).and_then(|blocks| Ok((blocks, compile(many_rows)?)));
         let no_units = blocks.as_ref().err().cloned();
         let (blocks, many_rows) = blocks.unwrap_or_default();
@@ -212,11 +250,18 @@ impl Gpu {
             list: RefCell::default(),
             fused: Shelf(HashMap::new()).into(),
             open: RefCell::default(),
+            in_flight: RefCell::default(),
+            sent: Cell::default(),
             pool: Pool::default(),
             seconds: Cell::new(0.0),
             way: Cell::new(Way::Best),
             attention: Cell::new(Attention::Best),
             fuse: Cell::new(Fuse::Best),
+            line: Cell::new(Line::Planned),
+            piece: Cell::new(PIECE),
+            uploads: RefCell::default(),
+            recorded: RefCell::default(),
+            timeline: Timeline::default(),
             compiling: Cell::new(0.0),
             no_units,
         };
@@ -256,12 +301,29 @@ impl Gpu {
         Rc::new(Buffer { raw: OnceCell::new(), bytes, device, pool })
     }
 
+    /// Memory that the CPU may write into at once. The pool may hold pieces that the GPU is still working with: the
+    /// CPU stops and waits, or it takes a new piece.
+    fn memory_to_fill(&self, bytes: usize) -> Rc<Buffer> {
+        if self.line.get() == Line::Stops {
+            self.wait();
+        }
+        let buffer = self.memory_of(bytes);
+        if self.open.borrow().is_some() || !self.in_flight.borrow().is_empty() {
+            let shared = MTLResourceOptions::StorageModeShared;
+            let new = self.device.newBufferWithLength_options(bytes, shared).expect("out of memory");
+            buffer.raw.set(new).unwrap();
+        }
+        buffer
+    }
+
     fn upload<T: Copy>(&self, data: &[T], shape: [usize; 3]) -> Tensor {
         assert!(size_of::<T>() == 4 && data.len() == shape.iter().product());
-        self.wait(); // the memory we get may still be in use by queued work
-        let tensor = self.empty(shape);
+        let tensor = Tensor { buffer: self.memory_to_fill(4 * data.len()), shape, four: false };
         let memory = tensor.buffer.raw().contents().cast::<T>();
         unsafe { memory.copy_from_nonoverlapping(NonNull::from(data).cast(), data.len()) };
+        if let Some(uploads) = &mut *self.uploads.borrow_mut() {
+            uploads.push(tensor.clone());
+        }
         tensor
     }
 
@@ -272,8 +334,7 @@ impl Gpu {
     /// A matrix of 4-bit weights, as four.rs lays it out.
     pub fn four(&self, data: &[u8], shape: [usize; 3]) -> Tensor {
         assert_eq!(data.len(), four::bytes(shape[1], shape[2]));
-        self.wait();
-        let buffer = self.memory_of(data.len());
+        let buffer = self.memory_to_fill(data.len());
         let memory = buffer.raw().contents().cast::<u8>();
         unsafe { memory.copy_from_nonoverlapping(NonNull::from(data).cast(), data.len()) };
         Tensor { buffer, shape, four: true }
@@ -288,7 +349,13 @@ impl Gpu {
         assert!(!tensor.four, "4-bit weights are not a row of floats");
         assert_eq!(tensor.bytes(), 4 * tensor.len(), "a cache with room to grow is not one row of floats");
         self.wait();
-        let memory = tensor.buffer.raw().contents().cast::<f32>();
+        self.look(tensor)
+    }
+
+    /// Copy a tensor back without waiting. Only for one that the GPU has finished, see `finish`.
+    pub fn look<T: Copy>(&self, tensor: &Tensor) -> Vec<T> {
+        assert_eq!(size_of::<T>(), 4);
+        let memory = tensor.buffer.raw().contents().cast::<T>();
         unsafe { std::slice::from_raw_parts(memory.as_ptr(), tensor.len()) }.to_vec()
     }
 
@@ -330,7 +397,7 @@ impl Gpu {
         let tensors = tensors.iter().copied().cloned().collect();
         let (params, shared) = (params.to_vec(), shared.to_vec());
         self.list.borrow_mut().push(Command { kernel, step, tensors, params, grid, group, shared });
-        if self.fuse.get() == Fuse::Off {
+        if self.fuse.get() == Fuse::Off && self.line.get() < Line::Planned {
             self.send_list();
         }
     }
@@ -338,25 +405,92 @@ impl Gpu {
     /// Fuse what can be fused, and queue everything on the list. Memory that nobody holds any more is free again as
     /// soon as the last command that needs it is queued: the GPU works in the same order.
     pub fn send_list(&self) {
-        for work in fuse::plan(self.list.take(), self.fuse.get()) {
-            match work {
-                Work::One(command) => self.send(&self.kernels[&command.kernel], &command),
-                Work::Fused { shape, memory, size } => self.send_fused(shape, memory, size),
-            }
+        let list = self.list.take();
+        if list.is_empty() {
+            return;
+        }
+        let start = now();
+        let work = fuse::plan(list, self.fuse.get());
+        if self.line.get() < Line::Planned {
+            self.timeline.note("plan", start, now());
+            let send = || work.into_iter().for_each(|work| self.send(&self.ready(work)));
+            return self.timeline.time("write commands", send);
+        }
+        let list: Vec<Ready> = work.into_iter().map(|work| self.ready(work)).collect();
+        if list.is_empty() {
+            return; // nobody wants any of it
+        }
+        let recording = replay::arrange(list, |bytes| self.empty([1, 1, bytes / 4]));
+        self.timeline.note("plan", start, now());
+        self.play(&recording, &Change::default()).unwrap();
+        if self.uploads.borrow().is_some() {
+            self.recorded.borrow_mut().push(recording);
         }
     }
 
-    /// Queue a kernel that the compiler has written.
-    pub fn send_fused(&self, shape: fuse::Shape, tensors: Vec<Tensor>, [rows, cols]: [usize; 2]) {
+    /// Do some work, and keep the list of commands that it made, with all its places and barriers.
+    pub fn record<T>(&self, work: impl FnOnce() -> T) -> (T, Recording) {
+        assert_eq!(self.line.get(), Line::Planned, "only a planned list can be played again");
+        self.send_list(); // what waited until now does not belong to it
+        self.uploads.replace(Some(vec![]));
+        let result = work();
+        self.send_list();
+        let (uploads, mut recorded) = (self.uploads.take().unwrap(), self.recorded.take());
+        let recording = recorded.pop().expect("no commands to record");
+        assert!(recorded.is_empty(), "somebody looked at a result halfway: that made two lists");
+        (result, Recording { uploads, ..recording })
+    }
+
+    /// Queue the commands of a recording, with what is different this time.
+    pub fn play(&self, recording: &Recording, change: &Change) -> Result<(), String> {
+        recording.fits(change)?;
+        let start = now();
+        for (n, step) in recording.steps.iter().enumerate() {
+            // The GPU has nothing to do: let it begin with what is there. Where a barrier is due, a new command buffer
+            // costs the least.
+            let count = self.open.borrow().as_ref().map_or(0, |open| open.count);
+            // An older list may still be in the same command buffer: this one starts when that is done.
+            let waits = step.waits || n == 0 && count > 0;
+            if waits && count >= self.piece.get() && self.in_flight.borrow().is_empty() {
+                self.commit();
+            }
+            let places = step.places.iter().map(|place| {
+                let new = change.tensors.iter().find(|(old, _)| place.block.is(old));
+                (new.map_or(&place.block, |(_, new)| new), place.offset)
+            });
+            let numbers = step.numbers(change);
+            self.encode(&step.kernel, places, &numbers, [step.grid, step.group], &step.shared, waits);
+        }
+        self.timeline.note("write commands", start, now());
+        Ok(())
+    }
+
+    /// Find the kernel for a piece of work, or make it.
+    fn ready(&self, work: Work) -> Ready {
+        match work {
+            Work::One(command) => {
+                Ready { kernel: self.kernels[&command.kernel].clone(), command, written: None }
+            }
+            Work::Fused { shape, memory, size } => self.ready_fused(shape, memory, size),
+        }
+    }
+
+    /// A kernel that the compiler has written.
+    fn ready_fused(&self, shape: fuse::Shape, tensors: Vec<Tensor>, [rows, cols]: [usize; 2]) -> Ready {
         let (sums, groups) = (shape.sums(), shape.groups());
         // A thread for every number; or, if there is a sum, a threadgroup for every row.
         let (threads, group) = if sums == 0 { (rows * cols, 1) } else { (rows * groups * GROUP, groups) };
         let shared = if sums == 0 { vec![] } else { vec![(sums * groups * 4).next_multiple_of(16)] };
         let (grid, group) = ([threads, 1, 1], [group * GROUP, 1, 1]);
         let command =
-            Command { kernel: String::new(), step: None, tensors, params: vec![], grid, group, shared };
+            Command { kernel: shape.name(), step: None, tensors, params: vec![], grid, group, shared };
         let kernel = self.fused.borrow_mut().get(&shape, |shape| self.make(shape));
-        self.send(&kernel, &command);
+        Ready { kernel, command, written: Some(shape.written.len()) }
+    }
+
+    /// Queue one.
+    pub fn send_fused(&self, shape: fuse::Shape, tensors: Vec<Tensor>, size: [usize; 2]) {
+        self.send(&self.ready_fused(shape, tensors, size));
     }
 
     /// Write a kernel for a shape and compile it.
@@ -373,40 +507,94 @@ impl Gpu {
         self.fused.borrow().0.iter().map(|(shape, kernel)| (shape.clone(), kernel.clone())).collect()
     }
 
-    fn send(&self, kernel: &Kernel, command: &Command) {
-        let Command { tensors, params, grid, group, shared, .. } = command;
-        let mut open = self.open.borrow_mut();
-        let (_, encoder) = open.get_or_insert_with(|| {
-            let commands = self.queue.commandBuffer().unwrap();
-            let encoder = commands.computeCommandEncoder().unwrap();
-            (commands, encoder)
-        });
-        encoder.setComputePipelineState(kernel);
-        unsafe {
-            for (i, tensor) in tensors.iter().enumerate() {
-                encoder.setBuffer_offset_atIndex(Some(tensor.buffer.raw()), 0, i);
-            }
-            if !params.is_empty() {
-                let bytes = NonNull::from(&params[..]).cast();
-                encoder.setBytes_length_atIndex(bytes, 4 * params.len(), tensors.len());
-            }
-            for (i, bytes) in shared.iter().enumerate() {
-                encoder.setThreadgroupMemoryLength_atIndex(*bytes, i);
-            }
+    /// Queue a command in the order of the list.
+    fn send(&self, ready: &Ready) {
+        let Command { tensors, params, grid, group, shared, .. } = &ready.command;
+        let side_by_side = self.line.get() >= Line::SideBySide;
+        let waits = side_by_side && {
+            // Two tensors can be the same memory: one was forgotten, and the pool has handed its memory on.
+            let uses = ready.uses(|tensor| Retained::as_ptr(tensor.buffer.raw()).addr());
+            self.with_open(|open| open.touched.add(&uses))
+        };
+        self.encode(&ready.kernel, tensors.iter().map(|t| (t, 0)), params, [*grid, *group], shared, waits);
+        if self.line.get() >= Line::Early && self.with_open(|open| open.count) >= self.piece.get() {
+            self.commit();
         }
-        let size = |[width, height, depth]: [usize; 3]| MTLSize { width, height, depth };
-        encoder.dispatchThreads_threadsPerThreadgroup(size(*grid), size(*group));
+    }
+
+    /// The command buffer that is being written; a new one if there is none.
+    fn with_open<T>(&self, work: impl FnOnce(&mut Open) -> T) -> T {
+        work(self.open.borrow_mut().get_or_insert_with(|| {
+            let commands = self.queue.commandBuffer().unwrap();
+            let concurrent = self.line.get() >= Line::SideBySide;
+            let how = if concurrent { MTLDispatchType::Concurrent } else { MTLDispatchType::Serial };
+            let encoder = commands.computeCommandEncoderWithDispatchType(how).unwrap();
+            Open { commands, encoder, count: 0, touched: Touched::default() }
+        }))
+    }
+
+    /// Write one command: its kernel, its memory, its numbers, and its threads.
+    fn encode<'a>(
+        &self,
+        kernel: &Kernel,
+        places: impl Iterator<Item = (&'a Tensor, usize)>,
+        numbers: &[u32],
+        [grid, group]: [[usize; 3]; 2],
+        shared: &[usize],
+        waits: bool,
+    ) {
+        self.with_open(|Open { encoder, count, .. }| {
+            if waits {
+                encoder.memoryBarrierWithScope(MTLBarrierScope::Buffers);
+            }
+            encoder.setComputePipelineState(kernel);
+            let mut tensors = 0;
+            unsafe {
+                for (tensor, offset) in places {
+                    encoder.setBuffer_offset_atIndex(Some(tensor.buffer.raw()), offset, tensors);
+                    tensors += 1;
+                }
+                if !numbers.is_empty() {
+                    let bytes = NonNull::from(numbers).cast();
+                    encoder.setBytes_length_atIndex(bytes, 4 * numbers.len(), tensors);
+                }
+                for (i, bytes) in shared.iter().enumerate() {
+                    encoder.setThreadgroupMemoryLength_atIndex(*bytes, i);
+                }
+            }
+            let size = |[width, height, depth]: [usize; 3]| MTLSize { width, height, depth };
+            encoder.dispatchThreads_threadsPerThreadgroup(size(grid), size(group));
+            *count += 1;
+        });
+    }
+
+    /// Send the open command buffer to the GPU and go on. Returns how many were sent so far: `finish` takes this number.
+    pub fn commit(&self) -> usize {
+        if let Some(open) = self.open.borrow_mut().take() {
+            open.encoder.endEncoding();
+            open.commands.commit();
+            self.in_flight.borrow_mut().push_back(open.commands);
+            self.sent.set(self.sent.get() + 1);
+        }
+        self.sent.get()
+    }
+
+    /// Wait until the first `number` command buffers are done.
+    pub fn finish(&self, number: usize) {
+        while self.sent.get() - self.in_flight.borrow().len() < number {
+            let commands = self.in_flight.borrow_mut().pop_front().unwrap();
+            self.timeline.time("wait", || commands.waitUntilCompleted());
+            assert!(commands.error().is_none(), "GPU error: {:?}", commands.error());
+            let (start, end) = (commands.GPUStartTime(), commands.GPUEndTime());
+            self.timeline.note("GPU", start, end);
+            self.seconds.set(self.seconds.get() + end - start);
+        }
     }
 
     /// Send the queued kernels to the GPU and wait until they are done.
     pub fn wait(&self) {
         self.send_list();
-        let Some((commands, encoder)) = self.open.borrow_mut().take() else { return };
-        encoder.endEncoding();
-        commands.commit();
-        commands.waitUntilCompleted();
-        assert!(commands.error().is_none(), "GPU error: {:?}", commands.error());
-        self.seconds.set(self.seconds.get() + commands.GPUEndTime() - commands.GPUStartTime());
+        self.finish(self.commit());
     }
 
     /// C = A x B for every matrix in the stack; `flip` uses a matrix transposed.

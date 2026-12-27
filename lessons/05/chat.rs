@@ -1,10 +1,11 @@
 //! A conversation with an open model.
 
+use crate::ahead::write;
 use crate::data::Rng;
 use crate::gpu::Gpu;
 use crate::model::Model;
 use crate::words::Words;
-use crate::write::{pick, write};
+use crate::write::pick;
 use std::error::Error;
 use std::io::{BufRead, Write, stdin, stdout};
 use std::time::Instant;

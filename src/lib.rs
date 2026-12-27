@@ -7,9 +7,12 @@
 //! `product` chooses the kernel for a matrix product by its shape.
 //! `attention` looks back without writing the table of scores, forward and back.
 //! `fuse` turns several small steps into one kernel, and writes that kernel itself.
+//! `replay` lets commands run side by side, plans the memory, and plays a list of commands again and again.
+//! `ahead` writes that way, `learner` trains that way. `timeline` notes who did what, and when.
 //! `limits` says how fast a model could possibly write on this chip.
 //! `four` squeezes the weights into 4 bits, so that there is less to move.
 
+pub mod ahead;
 pub mod attention;
 pub mod bench;
 pub mod chat;
@@ -18,10 +21,13 @@ pub mod four;
 pub mod fuse;
 pub mod gpu;
 pub mod json;
+pub mod learner;
 pub mod limits;
 pub mod model;
 pub mod product;
+pub mod replay;
 pub mod tape;
+pub mod timeline;
 pub mod train;
 pub mod weights;
 pub mod words;

@@ -18,6 +18,7 @@ use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::json::Json;
 use nano_tensa::model::{Config, Model};
+use nano_tensa::replay::Line;
 use nano_tensa::tape::Tape;
 use nano_tensa::weights::Weights;
 use nano_tensa::words::Words;
@@ -68,6 +69,7 @@ impl Lab {
         // Attention and the small steps as they were in episode 9.
         let gpu = Gpu::new();
         gpu.fuse.set(Fuse::Off);
+        gpu.line.set(Line::Stops);
         gpu.attention.set(Attention::Table);
         Ok(Lab {
             folder: folder.into(),

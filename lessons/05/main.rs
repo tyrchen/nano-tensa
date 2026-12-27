@@ -6,6 +6,8 @@
 //! cargo run  --release --example lesson-05 -- <model folder>    check against the reference, then chat
 #![allow(unused, clippy::diverging_sub_expression)]
 
+#[path = "../../src/ahead.rs"]
+mod ahead;
 #[path = "../../src/attention.rs"]
 mod attention;
 #[cfg_attr(feature = "solution", path = "../../src/chat.rs")]
@@ -26,10 +28,14 @@ mod kernels;
 mod model;
 #[path = "../../src/product.rs"]
 mod product;
+#[path = "../../src/replay.rs"]
+mod replay;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]
 mod tests;
+#[path = "../../src/timeline.rs"]
+mod timeline;
 #[cfg_attr(feature = "solution", path = "../../src/weights.rs")]
 mod weights;
 #[cfg_attr(feature = "solution", path = "../../src/words.rs")]

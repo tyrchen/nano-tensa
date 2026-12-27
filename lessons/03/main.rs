@@ -24,10 +24,14 @@ mod json;
 mod model;
 #[path = "../../src/product.rs"]
 mod product;
+#[path = "../../src/replay.rs"]
+mod replay;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]
 mod tests;
+#[path = "../../src/timeline.rs"]
+mod timeline;
 #[path = "../../src/train.rs"]
 mod train;
 #[path = "../../src/weights.rs"]

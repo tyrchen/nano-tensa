@@ -28,13 +28,18 @@ impl AdamW {
         AdamW { memory: model.weights.iter().map(|w| (zeros(w), zeros(w))).collect(), steps: 0 }
     }
 
-    /// Update the weights in place from the gradients on the tape. `counted` is the number
-    /// of characters the loss was added up over.
-    pub fn step(&mut self, tape: &Tape, model: &Model, rate: f32, counted: usize) {
+    /// What the kernel must know for the next step. `counted` is the number of characters the
+    /// loss was added up over.
+    pub fn numbers(&mut self, rate: f32, counted: usize) -> [u32; 7] {
         self.steps += 1;
         let (beta1, beta2, decay) = (0.9f32, 0.99f32, 0.1);
         let (fix1, fix2) = (1.0 / (1.0 - beta1.powi(self.steps)), 1.0 / (1.0 - beta2.powi(self.steps)));
-        let params = [rate, decay, beta1, beta2, fix1, fix2, 1.0 / counted as f32].map(f32::to_bits);
+        [rate, decay, beta1, beta2, fix1, fix2, 1.0 / counted as f32].map(f32::to_bits)
+    }
+
+    /// Update the weights in place from the gradients on the tape.
+    pub fn step(&mut self, tape: &Tape, model: &Model, rate: f32, counted: usize) {
+        let params = self.numbers(rate, counted);
         for (i, (weight, (mean, square))) in model.weights.iter().zip(&self.memory).enumerate() {
             let grad = tape.nodes[i].grad.as_ref().expect("every weight has a gradient");
             tape.gpu.run("adamw", &[weight, grad, mean, square], &params, [weight.len(), 1, 1]);
@@ -127,7 +132,7 @@ pub fn train(gpu: &Gpu, steps: usize, folder: &str) -> io::Result<()> {
         // >>> 第 4 处:一步训练。猜、量、倒着算、挪一步
         let (tape, loss, counted): (Tape, Var, usize) = todo!("第 4 处:训练循环");
         // <<<
-        let sum = total(gpu, &tape.value(loss));
+        let sum = total(gpu, &tape.finish(loss));
         assert!(sum.is_finite(), "the loss is no longer a number");
 
         recent += sum;

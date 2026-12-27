@@ -5,6 +5,7 @@
 use crate::paper::Command;
 use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
+use nano_tensa::replay::Line;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
 use objc2::sel;
@@ -138,6 +139,9 @@ impl Spy {
             ("cross_entropy_row", 4),
         ];
         let fuse = gpu.fuse.replace(Fuse::Off); // every command as it is, and at once
+        // One after the other, as before episode 12: the spy does not note where in a block a result lies. Whoever only
+        // wants to count commands may change this back.
+        gpu.line.set(Line::Stops);
         LOG.take(); // a Gpu made after an earlier spy has already sent a command of its own
         let scraps: Vec<_> = (0..5).map(|_| gpu.tensor(&[0.0; 64], [1, 1, 64])).collect();
         // Without Metal 4 the engine has no matrix units, and never sends these.

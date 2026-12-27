@@ -7,9 +7,12 @@
 //! With `stream` at the end, attention never writes a table of scores, however short the text, and the results go
 //! to film/open-10.json and film/open_step-10.json. With `fuse` instead, small steps are fused as well, and the results
 //! go to film/open-11.json and film/open_step-11.json. Without it nothing is fused, as before episode 11.
+//! With `replay` instead of `fuse`, commands also run side by side in planned memory, and all tokens but the first few are
+//! played from a recording: film/open-12.json and film/open_step-12.json.
 
 mod step;
 
+use nano_tensa::ahead;
 use nano_tensa::attention::Attention;
 use nano_tensa::chat::{Turn, page};
 use nano_tensa::data::Rng;
@@ -17,6 +20,7 @@ use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
 use nano_tensa::model::Model;
+use nano_tensa::replay::Line;
 use nano_tensa::tape::Tape;
 use nano_tensa::weights::Weights;
 use nano_tensa::words::Words;
@@ -43,15 +47,19 @@ fn best(scores: &[f32]) -> u32 {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let fuse = args.pop_if(|word| word == "fuse").is_some();
+    let replay = args.pop_if(|word| word == "replay").is_some();
+    let fuse = args.pop_if(|word| word == "fuse").is_some() || replay;
     let stream = args.pop_if(|word| word == "stream").is_some();
     let (folder, answers) = match &args[..] {
         [folder, answers] => (folder, answers),
-        [folder, answers, word] if word == "step" => return step::step(folder, answers, stream, fuse),
+        [folder, answers, word] if word == "step" => {
+            return step::step(folder, answers, stream, fuse, replay);
+        }
         _ => return Err("which model, and which answers?".into()),
     };
     let gpu = Gpu::new();
     gpu.fuse.set(if fuse { Fuse::Best } else { Fuse::Off });
+    gpu.line.set(if replay { Line::Planned } else { Line::Stops });
     if stream {
         gpu.attention.set(Attention::Stream);
     }
@@ -117,12 +125,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         let clock = Instant::now();
         let mut cached = vec![];
         let mut done = false;
-        let ours = write(&gpu, &model, &expected, greedy.len(), |scores| {
+        let choose = |scores: &[f32]| {
             let next = best(scores);
             cached.extend_from_slice(scores);
             let stop = std::mem::replace(&mut done, ends.contains(&next));
             (!stop).then_some(next)
-        });
+        };
+        let write = if replay { ahead::write } else { write };
+        let ours = write(&gpu, &model, &expected, greedy.len(), choose);
         let seconds = clock.elapsed().as_secs_f64();
         println!("  {} bytes on the GPU after writing", gpu.memory());
         let same = ours.iter().zip(&greedy).take_while(|(a, b)| a == b).count();
@@ -148,6 +158,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     fs::write(
         match (fuse, stream) {
+            _ if replay => "film/open-12.json",
             (true, _) => "film/open-11.json",
             (_, true) => "film/open-10.json",
             _ => "film/open.json",

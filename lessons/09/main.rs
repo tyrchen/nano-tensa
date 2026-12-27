@@ -7,6 +7,8 @@
 //! cargo run  --release --example lesson-09 -- <model folder>   squeeze that model and talk with it
 #![allow(unused, clippy::diverging_sub_expression)]
 
+#[path = "../../src/ahead.rs"]
+mod ahead;
 #[path = "../../src/attention.rs"]
 mod attention;
 #[path = "../../src/bench.rs"]
@@ -29,10 +31,14 @@ mod limits;
 mod model;
 #[path = "../../src/product.rs"]
 mod product;
+#[path = "../../src/replay.rs"]
+mod replay;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]
 mod tests;
+#[path = "../../src/timeline.rs"]
+mod timeline;
 #[path = "../../src/weights.rs"]
 mod weights;
 #[path = "../../src/words.rs"]

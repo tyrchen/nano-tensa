@@ -28,10 +28,14 @@ mod limits;
 mod model;
 #[cfg_attr(feature = "solution", path = "../../src/product.rs")]
 mod product;
+#[path = "../../src/replay.rs"]
+mod replay;
 #[path = "../../src/tape.rs"]
 mod tape;
 #[cfg(test)]
 mod tests;
+#[path = "../../src/timeline.rs"]
+mod timeline;
 #[path = "../../src/weights.rs"]
 mod weights;
 #[path = "../../src/write.rs"]

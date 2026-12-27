@@ -7,6 +7,7 @@ use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
 use nano_tensa::model::Model;
+use nano_tensa::replay::Line;
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{AdamW, total};
 use nano_tensa::weights::Weights;
@@ -14,7 +15,13 @@ use std::error::Error;
 use std::fs;
 use std::time::Instant;
 
-pub fn step(folder: &str, answers: &str, stream: bool, fuse: bool) -> Result<(), Box<dyn Error>> {
+pub fn step(
+    folder: &str,
+    answers: &str,
+    stream: bool,
+    fuse: bool,
+    replay: bool,
+) -> Result<(), Box<dyn Error>> {
     let json = Json::parse(&fs::read_to_string(format!("{answers}/step.json"))?)?;
     let numbers = |field: &str| json[field].list().iter().filter_map(Json::number).collect::<Vec<f64>>();
     let ids = |field: &str| numbers(field).into_iter().map(|n| n as u32).collect::<Vec<u32>>();
@@ -27,6 +34,7 @@ pub fn step(folder: &str, answers: &str, stream: bool, fuse: bool) -> Result<(),
 
     let gpu = Gpu::new();
     gpu.fuse.set(if fuse { Fuse::Best } else { Fuse::Off });
+    gpu.line.set(if replay { Line::Planned } else { Line::Stops });
     if stream {
         gpu.attention.set(Attention::Stream);
     }
@@ -91,6 +99,7 @@ pub fn step(folder: &str, answers: &str, stream: bool, fuse: bool) -> Result<(),
         steps.join(",\n")
     );
     let path = match (fuse, stream) {
+        _ if replay => "film/open_step-12.json",
         (true, _) => "film/open_step-11.json",
         (_, true) => "film/open_step-10.json",
         _ => "film/open_step.json",

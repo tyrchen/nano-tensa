@@ -24,10 +24,14 @@ mod kernels;
 mod model;
 #[path = "../../src/product.rs"]
 mod product;
+#[path = "../../src/replay.rs"]
+mod replay;
 #[cfg_attr(feature = "solution", path = "../../src/tape.rs")]
 mod tape;
 #[cfg(test)]
 mod tests;
+#[path = "../../src/timeline.rs"]
+mod timeline;
 #[cfg_attr(feature = "solution", path = "../../src/train.rs")]
 mod train;
 #[path = "../../src/weights.rs"]
