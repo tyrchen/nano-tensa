@@ -20,6 +20,8 @@ cargo run --release --example count      # 不用跑模型,先数清每种计算
 cargo run --release --example limits     # 量出这块芯片的两条上限:算得多快,搬得多快
 cargo run --release --example limits_check -- <模型文件夹>  # 让真的引擎跑一遍,看离上限还有多远
 cargo run --release --example gap -- <模型文件夹>  # 我们自己的引擎写一个 token,时间一段一段拆开看
+cargo run --release --example gap -- <模型文件夹> 7  # 换上第 7 集的矩阵乘法,同样拆一遍
+cargo run --release --example matmul     # 矩阵乘法一步一步改快:每一步快多少,离上限多远,为什么
 cargo run --release --example rulers     # 几把量错的尺子,各错多少;写进 film/rulers.json
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
 cargo run --release --example assemble   # 拿掉一个零件重新训练、看每个头在看什么、换温度、种错缓存(约一小时)
@@ -49,7 +51,7 @@ cargo run --release chat out/qwen3
 
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快。测试都不用下载它。
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快。测试都不用下载它。
 
 ## 从哪里读起
 
@@ -57,6 +59,8 @@ cargo run --release chat out/qwen3
 | --- | --- |
 | `src/kernels.metal` | GPU 上的全部计算,第一个就是矩阵乘法:一个线程算一格 |
 | `src/gpu.rs` | 显存,以及怎样把计算交给 GPU |
+| `src/product.rs` | 哪种形状的矩阵乘法用哪个内核,全在这里决定 |
+| `src/blocks.metal` | 用 GPU 里的矩阵单元做矩阵乘法。要 macOS 26 以上,没有的话引擎用别的内核 |
 | `src/tape.rs` | 每种运算怎么往前算,又怎么把梯度传回来 |
 | `src/model.rs` | 用这些运算搭出 Transformer |
 | `src/data.rs` | 诗和数字互相转换,分批 |

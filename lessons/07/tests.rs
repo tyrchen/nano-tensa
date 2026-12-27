@@ -118,8 +118,8 @@ fn blocks([batch, rows, cols, inner]: [usize; 4], flip: [bool; 2]) {
     let name = [["matmul_blocks", "matmul_blocks_b"], ["matmul_blocks_a", "matmul_blocks_ab"]];
     let name = name[usize::from(flip[0])][usize::from(flip[1])];
     // Counted here once more, so that this blank can be tested before blank 4 is written.
-    let count = batch * rows.div_ceil(16) * cols.div_ceil(32);
-    check("第 3 处", name, [batch, rows, cols, inner], flip, [32 * count, 1, 1]);
+    let grid = [32 * cols.div_ceil(32), rows.div_ceil(16), batch];
+    check("第 3 处", name, [batch, rows, cols, inner], flip, grid);
 }
 
 #[test]
@@ -156,14 +156,14 @@ fn blank_4_blocks_cover_every_cell() {
     let count =
         |[batch, rows, cols]: [usize; 3]| Shape { batch, rows, cols, inner: 7, flip_b: true }.blocks();
     for (sizes, right) in [
-        ([1, 16, 32], 1),
-        ([1, 48, 64], 6),
-        ([1, 1, 1], 1),
-        ([1, 17, 32], 2),
-        ([1, 16, 33], 2),
-        ([1, 40, 70], 9),
-        ([5, 40, 70], 45),
-        ([1, 128, 151_936], 37_984),
+        ([1, 16, 32], [32, 1, 1]),
+        ([1, 48, 64], [64, 3, 1]),
+        ([1, 1, 1], [32, 1, 1]),
+        ([1, 17, 32], [32, 2, 1]),
+        ([1, 16, 33], [64, 1, 1]),
+        ([1, 40, 70], [96, 3, 1]),
+        ([5, 40, 70], [96, 3, 5]),
+        ([1, 128, 151_936], [151_936, 8, 1]),
     ] {
         let [batch, rows, cols] = sizes;
         assert_eq!(count(sizes), right, "第 4 处:{batch} 个矩阵,每个 {rows} 行 {cols} 列,一块 16 × 32 格");
@@ -187,8 +187,8 @@ fn blank_5_one_row() {
 
 #[test]
 fn blank_5_many_rows() {
-    let right = ("matmul_blocks", [32 * 9, 1, 1]);
-    assert_eq!(best(true, [1, 40, 70, 9], true), right, "第 5 处:行很多,用矩阵单元,40 行 70 列是 9 块");
+    let right = ("matmul_blocks", [96, 3, 1]);
+    assert_eq!(best(true, [1, 40, 70, 9], true), right, "第 5 处:行很多,用矩阵单元,40 行 70 列是 3 × 3 块");
     let tiled = ("matmul_tiled", [256, 32, 1]);
     assert_eq!(best(false, [1, 128, 1024, 1024], true), tiled, "第 5 处:没有矩阵单元,就用 4 × 4 的块");
     assert_eq!(best(false, [1, 127, 1024, 1024], true).0, "matmul", "第 5 处:127 行切不成 4 行一块");

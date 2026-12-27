@@ -28,9 +28,9 @@ pub const GROUP: usize = 32;
 pub const BLOCK: [usize; 2] = [16, 32];
 
 impl Shape {
-    /// Blocks needed to cover all cells. The last ones may stick out over the edge.
-    pub fn blocks(&self) -> usize {
-        self.batch * self.rows.div_ceil(BLOCK[0]) * self.cols.div_ceil(BLOCK[1])
+    /// The threads that cover all cells with blocks: a SIMD group for each. The last ones may stick out.
+    pub fn blocks(&self) -> [usize; 3] {
+        [GROUP * self.cols.div_ceil(BLOCK[1]), self.rows.div_ceil(BLOCK[0]), self.batch]
     }
 }
 
@@ -48,7 +48,7 @@ pub fn choose(way: Way, units: bool, shape: Shape) -> (&'static str, [usize; 3])
         // One row: every number of B is used once, so moving decides. A whole SIMD group fetches each row of B.
         Way::Best if rows == 1 && flip_b => ("matmul_one_row", [GROUP * cols, 1, 1]),
         // Otherwise computing decides, and the matrix units compute fastest.
-        Way::Best if units => ("matmul_blocks", [GROUP * shape.blocks(), 1, 1]),
+        Way::Best if units => ("matmul_blocks", shape.blocks()),
         Way::Best => tiled,
     }
 }

@@ -57,8 +57,8 @@
   {
    "name": "the group begins at column number, not 32 times that",
    "file": "src/blocks.metal",
-   "right": "int col = x * COLS",
-   "wrong": "int col = x",
+   "right": "int col = at.x / 32 * COLS",
+   "wrong": "int col = at.x / 32",
    "caught_by": "blank_3_whole_blocks"
   },
   {
@@ -71,15 +71,15 @@
   {
    "name": "the blocks at the edge are left out",
    "file": "src/product.rs",
-   "right": "self.rows.div_ceil(BLOCK[0]) * self.cols.div_ceil(BLOCK[1])",
-   "wrong": "(self.rows / BLOCK[0]) * (self.cols / BLOCK[1])",
+   "right": "[GROUP * self.cols.div_ceil(BLOCK[1]), self.rows.div_ceil(BLOCK[0]), self.batch]",
+   "wrong": "[GROUP * (self.cols / BLOCK[1]), self.rows / BLOCK[0], self.batch]",
    "caught_by": "blank_4_blocks_cover_every_cell"
   },
   {
    "name": "only the first matrix of the stack is computed",
    "file": "src/product.rs",
-   "right": "self.batch * self.rows",
-   "wrong": "self.rows",
+   "right": "self.rows.div_ceil(BLOCK[0]), self.batch]",
+   "wrong": "self.rows.div_ceil(BLOCK[0]), 1]",
    "caught_by": "blank_4_blocks_cover_every_cell"
   },
   {

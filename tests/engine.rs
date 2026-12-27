@@ -276,8 +276,8 @@ fn the_shape_chooses_the_kernel() {
     // The small model keeps them upright.
     assert_eq!(best(true, [1, 1, 1024, 256], false), ("matmul_blocks", [32 * 32, 1, 1]));
     // Training. 151,936 columns are 4,748 blocks, 130 rows are 9: the last one sticks out.
-    assert_eq!(best(true, [1, 130, 151_936, 1024], true), ("matmul_blocks", [32 * 9 * 4748, 1, 1]));
-    assert_eq!(best(true, [256, 64, 64, 64], true), ("matmul_blocks", [32 * 256 * 4 * 2, 1, 1]));
+    assert_eq!(best(true, [1, 130, 151_936, 1024], true), ("matmul_blocks", [32 * 4748, 9, 1]));
+    assert_eq!(best(true, [256, 64, 64, 64], true), ("matmul_blocks", [32 * 2, 4, 256]));
     // Attention while writing stays as it was.
     assert_eq!(best(true, [8, 2, 1025, 128], true), ("matmul", [1025, 2, 8]));
     // Without the matrix units: the tiles of the first episodes.

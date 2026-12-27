@@ -28,10 +28,10 @@ pub const GROUP: usize = 32;
 pub const BLOCK: [usize; 2] = [16, 32];
 
 impl Shape {
-    /// Blocks needed to cover all cells. The last ones may stick out over the edge.
-    pub fn blocks(&self) -> usize {
-        // >>> 第 4 处:要多少块才能盖住全部的格子
-        todo!("第 4 处:一共多少块")
+    /// The threads that cover all cells with blocks: a SIMD group for each. The last ones may stick out.
+    pub fn blocks(&self) -> [usize; 3] {
+        // >>> 第 4 处:要多少块才能盖住全部的格子,每一块一组线程
+        todo!("第 4 处:横着多少个线程,竖着多少块,几个矩阵")
         // <<<
     }
 }

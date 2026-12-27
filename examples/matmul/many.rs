@@ -91,8 +91,8 @@ pub fn ladder(clock: &Clock, limits: &Limits) -> String {
     table(rows)
 }
 
-/// How large should a tile be? `most_threads` is what Metal allows in a threadgroup of this kernel: it gets
-/// smaller when a thread needs more registers.
+/// How large should a tile be? `most_threads` is what Metal allows in a threadgroup of this kernel. One might
+/// expect less for a kernel that needs many registers, but it says 1,024 for all of them: it gives no warning.
 pub fn tiles(clock: &Clock, limits: &Limits) -> String {
     let lab = Lab::new(clock.chip);
     let mut rows = vec![];
@@ -303,25 +303,58 @@ pub fn engine(clock: &Clock, limits: &Limits) -> String {
     table(rows)
 }
 
-/// The matrix units again, but the blocks of C are numbered in another order. Every block does the same work.
-/// When one of the matrices is larger than the caches, it matters who works at the same time.
+/// Who works next to whom? The engine's kernel for the matrix units three times. Every block does the same
+/// work. In a line, the blocks are numbered row by row or column by column, and Metal starts them in this
+/// order. In a plane, Metal gets to know what is beside and what is below, and chooses an order itself.
 pub fn order(clock: &Clock, limits: &Limits) -> String {
     let (kernels, blocks) = (include_str!("../../src/kernels.metal"), include_str!("../../src/blocks.metal"));
-    let right = "down_first = p.rows < p.cols";
-    assert_eq!(blocks.matches(right).count(), 1);
+    let plane = "uint3 at [[thread_position_in_grid]]) {\n";
+    assert_eq!(blocks.matches(plane).count(), 1);
+    let line = |place: &str| {
+        let line = format!(
+            "uint block [[threadgroup_position_in_grid]]) {{
+    uint across = (p.cols + COLS - 1) / COLS, down = (p.rows + ROWS - 1) / ROWS;
+    uint3 at = uint3({place}, 0);\n"
+        );
+        blocks.replace(plane, &line)
+    };
     let mut rows = vec![];
-    for (name, down_first) in [("side by side first", "false"), ("one below the other first", "true")] {
-        let gpu = Gpu::with_sources(kernels, &blocks.replace(right, &format!("down_first = {down_first}")));
+    for (arranged, source, in_a_line) in [
+        ("in a line, row by row", line("block % across * 32, block / across"), true),
+        ("in a line, column by column", line("block / down * 32, block % down"), true),
+        ("in a plane", blocks.to_string(), false),
+    ] {
+        let gpu = Gpu::with_sources(kernels, &source);
         assert!(gpu.no_units.is_none(), "{:?}", gpu.no_units);
-        for (what, a, flip_a, b, flip_b) in [
-            ("table: forward", [1, 128, 1024], false, [1, 151_936, 1024], true),
-            ("table: back to the input", [1, 128, 151_936], false, [1, 151_936, 1024], false),
-            ("table: gradient", [1, 128, 151_936], true, [1, 128, 1024], false),
-            ("gate up: forward", [1, 128, 1024], false, [1, 3072, 1024], true),
-            ("gate up: gradient", [1, 128, 3072], true, [1, 128, 1024], false),
+        for (what, kernel, [r, c, inner], [flip_a, flip_b]) in [
+            ("square", "matmul_blocks", [2048, 2048, 2048], [false, false]),
+            ("table: forward", "matmul_blocks_b", [128, 151_936, 1024], [false, true]),
+            ("table: gradient", "matmul_blocks_a", [151_936, 1024, 128], [true, false]),
+            ("gate up: forward", "matmul_blocks_b", [128, 3072, 1024], [false, true]),
         ] {
-            let asked = Asked::new(format!("{what}, {name}").leak(), a, flip_a, b, flip_b);
-            rows.extend(asked.json(asked.measure(clock, &gpu, &[Way::Best]), Some(limits)));
+            let numbers = |count: usize| gpu.tensor(&vec![0.5; count], [1, 1, count]);
+            let (a, b, out) = (numbers(r * inner), numbers(inner * c), gpu.empty([1, r, c]));
+            let [a_row, a_col] = if flip_a { [1, r] } else { [inner, 1] };
+            let [b_row, b_col] = if flip_b { [1, inner] } else { [c, 1] };
+            let params = [r, c, inner, a_row, a_col, r * inner, b_row, b_col, inner * c].map(|n| n as u32);
+            let (across, down) = (c.div_ceil(32), r.div_ceil(16));
+            let grid = if in_a_line { [32 * across * down, 1, 1] } else { [32 * across, down, 1] };
+            let once = || {
+                gpu.wait();
+                gpu.seconds.set(0.0);
+                gpu.run(kernel, &[&a, &b, &out], &params, grid);
+                gpu.wait();
+                operations([r, c, inner]) / gpu.seconds.get() / 1e9
+            };
+            let name = format!("{what} {arranged}");
+            let runs = clock.runs(&name, once);
+            once();
+            let right = 0.25 * inner as f32;
+            assert!(gpu.read(&out).iter().all(|&x| x == right), "{name}: a cell is wrong");
+            rows.push(format!(
+                "{{\"what\":{what:?},\"arranged\":{arranged:?},\"rows\":{r},\"cols\":{c},\"inner\":{inner},{}}}",
+                describe(&name, limits, Rung::Units([16, 32], Real::Fp32), &runs)
+            ));
         }
     }
     table(rows)
