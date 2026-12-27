@@ -7,6 +7,8 @@
 //! cargo run  --release --example lesson-09 -- <model folder>   squeeze that model and talk with it
 #![allow(unused, clippy::diverging_sub_expression)]
 
+#[path = "../../src/attention.rs"]
+mod attention;
 #[path = "../../src/bench.rs"]
 mod bench;
 #[path = "../../src/chat.rs"]

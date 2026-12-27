@@ -6,6 +6,8 @@
 //! cargo run  --release --example lesson-02          train on Tang poems with your own code
 #![allow(unused, clippy::diverging_sub_expression)]
 
+#[path = "../../src/attention.rs"]
+mod attention;
 #[path = "../../src/data.rs"]
 mod data;
 #[path = "../../src/four.rs"]

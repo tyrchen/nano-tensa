@@ -37,7 +37,7 @@ fn scores(gpu: &Gpu, model: &Model, tokens: &[u32], batch: usize) -> Vec<f32> {
 /// The numbers of film/derivation-03.md: three characters, one head, width 4, so the scale is 1/2.
 #[test]
 fn blank_1_matches_the_pencil() {
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     // Character i becomes a row with a 2 at place i. Normalising leaves that row as it is, and a matrix
     // then picks out its own row i, doubled. So half of the wanted q, k and v goes into the matrices.
     let half = |rows: [[f32; 4]; 3]| -> Vec<f32> {
@@ -136,7 +136,7 @@ fn plain(gpu: &Gpu, model: &Model, tokens: &[u32]) -> Vec<f32> {
 
 #[test]
 fn blank_2_the_model_matches_plain_loops() {
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let model = lively(&gpu, SMALL, 3);
     let texts = [[0, 3, 1, 4, 1, 5, 9, 2, 6], [0, 2, 7, 1, 8, 2, 8, 1, 11]];
     let got = scores(&gpu, &model, &texts.concat(), 2);
@@ -191,7 +191,7 @@ fn blank_3_the_dart_lands_where_it_should() {
 /// Reading in pieces with the cache gives the same scores as reading everything at once.
 #[test]
 fn blank_4_the_cache_changes_nothing() {
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let model = lively(&gpu, SMALL, 4);
     let text = [0, 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
     let full = scores(&gpu, &model, &text, 1);
@@ -217,7 +217,7 @@ fn blank_4_the_cache_changes_nothing() {
 /// Against the slowest way there is: read the whole text again for every character.
 #[test]
 fn blank_5_writes_what_the_slow_way_writes() {
-    let gpu = Gpu::new();
+    let gpu = Gpu::as_filmed();
     let model = lively(&gpu, SMALL, 5);
     let (mut stopped, mut filled) = (0, 0);
     for seed in 0..40 {

@@ -3,6 +3,7 @@
 //! The small model and an open model share one `forward`. They differ in a few parts, and
 //! `Parts` says which ones a model uses.
 
+use crate::attention::{self, Way};
 use crate::data::Rng;
 use crate::four;
 use crate::gpu::{Gpu, Tensor};
@@ -235,9 +236,15 @@ impl Model {
                 // Heads that share keys lie next to each other: read them as one tall matrix.
                 q = tape.reshape(q, [batch * key_heads, heads / key_heads * chars, head_width]);
             }
-            // >>> 第 1 处:注意力。问题和标签比对,变成比例,再按比例把答案混起来
-            let mut mixed: Var = todo!("第 1 处:注意力");
-            // <<<
+            let (how, units) = (tape.gpu.attention.get(), tape.gpu.no_units.is_none());
+            let way = attention::choose(how, units, [chars, start + chars, head_width]);
+            let mut mixed = if way == Way::Table {
+                // >>> 第 1 处:注意力。问题和标签比对,变成比例,再按比例把答案混起来,这就是 mixed。else 里是第 10 集的,先不管
+                todo!("第 1 处:注意力")
+                // <<<
+            } else {
+                tape.attention(way, q, k, v, start, chars)
+            };
             if key_heads < heads {
                 mixed = tape.reshape(mixed, [batch * heads, chars, head_width]);
             }

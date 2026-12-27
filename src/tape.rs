@@ -2,6 +2,7 @@
 //! given the gradient of its output, what are the gradients of its inputs?
 //! Training plays the tape forward, then backward.
 
+use crate::attention::{self, Attention, Place, Way};
 use crate::gpu::{Gpu, Tensor};
 
 /// A value on the tape, named by its position.
@@ -169,6 +170,19 @@ impl<'a> Tape<'a> {
         self.push("softmax", y, Some(Box::new(backward)))
     }
 
+    /// matmul, softmax and matmul in one, without the table of scores between them.  Back: the shares are worked out
+    /// again, from two numbers that were kept for every row.
+    pub fn attention(&mut self, way: Way, q: Var, k: Var, v: Var, start: usize, chars: usize) -> Var {
+        let (place, inputs) = (Place { start, chars }, [q, k, v].map(|x| self.value(x)));
+        let [y, kept] = attention::forward(self.gpu, way, inputs.each_ref(), place);
+        let mixed = y.clone();
+        let backward = move |gpu: &Gpu, dy: &Tensor| {
+            let [dq, dk, dv] = attention::backward(gpu, inputs.each_ref(), [&mixed, &kept], dy, place);
+            vec![(q, dq), (k, dk), (v, dv)]
+        };
+        self.push("attention", y, Some(Box::new(backward)))
+    }
+
     /// One row of the table per id.  Back: each table row adds up the places it was used.
     pub fn embed(&mut self, table: Var, ids: &Tensor) -> Var {
         let (t, ids) = (self.value(table), ids.clone());
@@ -217,6 +231,10 @@ impl<'a> Tape<'a> {
     /// The rows of `old`, then the rows of `a`. Only writing uses it, so it has no way back.
     pub fn append(&mut self, old: &Tensor, a: Var) -> Var {
         let x = self.value(a);
+        if self.gpu.attention.get() != Attention::Table {
+            let y = attention::append(self.gpu, old, &x);
+            return self.push("append", y, None);
+        }
         let ([stack, before, cols], new) = (old.shape, x.shape[1]);
         let y = self.gpu.empty([stack, before + new, cols]);
         let params = [before as u32, new as u32, cols as u32, 0];

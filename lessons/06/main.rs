@@ -7,6 +7,8 @@
 //! cargo run  --release --example lesson-06 -- <model folder>   and the ceiling for the model in it
 #![allow(unused, clippy::diverging_sub_expression)]
 
+#[path = "../../src/attention.rs"]
+mod attention;
 #[path = "../../src/bench.rs"]
 mod bench;
 #[path = "../../src/data.rs"]

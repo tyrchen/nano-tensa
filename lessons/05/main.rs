@@ -6,6 +6,8 @@
 //! cargo run  --release --example lesson-05 -- <model folder>    check against the reference, then chat
 #![allow(unused, clippy::diverging_sub_expression)]
 
+#[path = "../../src/attention.rs"]
+mod attention;
 #[cfg_attr(feature = "solution", path = "../../src/chat.rs")]
 mod chat;
 #[path = "../../src/data.rs"]

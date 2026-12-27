@@ -6,6 +6,8 @@
 //! cargo run  --release --example lesson-07                     your own ladder, on your chip
 #![allow(unused, clippy::diverging_sub_expression)]
 
+#[path = "../../src/attention.rs"]
+mod attention;
 #[path = "../../src/bench.rs"]
 mod bench;
 #[path = "../../src/data.rs"]

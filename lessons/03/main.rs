@@ -8,6 +8,8 @@
 //! cargo run  --release --example lesson-03 -- train 3000     train your own model from scratch
 #![allow(unused, clippy::diverging_sub_expression)]
 
+#[path = "../../src/attention.rs"]
+mod attention;
 #[path = "../../src/data.rs"]
 mod data;
 #[path = "../../src/four.rs"]

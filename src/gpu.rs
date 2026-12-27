@@ -1,5 +1,6 @@
 //! The GPU: memory, tensors, and a queue of kernels to run.
 
+use crate::attention::Attention;
 use crate::four;
 use crate::product::{GROUP, Shape, Way, choose};
 use objc2::rc::Retained;
@@ -51,6 +52,11 @@ impl Tensor {
         self.buffer.raw.length()
     }
 
+    /// Numbers from one matrix of the stack to the next. More than rows x columns in a cache with room to grow.
+    pub fn stride(&self) -> usize {
+        self.bytes() / 4 / self.shape[0]
+    }
+
     /// The same numbers under another shape; nothing is copied.
     pub fn reshape(&self, shape: [usize; 3]) -> Tensor {
         assert_eq!(self.len(), shape.iter().product());
@@ -68,6 +74,8 @@ pub struct Gpu {
     pub seconds: Cell<f64>,
     /// How to multiply matrices.
     pub way: Cell<Way>,
+    /// How to compute attention.
+    pub attention: Cell<Attention>,
     /// Why the matrix units cannot be used, if they cannot.
     pub no_units: Option<String>,
 }
@@ -102,6 +110,7 @@ impl Gpu {
     pub fn with_kernels(source: &str) -> Gpu {
         let gpu = Gpu::with_sources(source, include_str!("blocks.metal"));
         gpu.way.set(Way::Tiled);
+        gpu.attention.set(Attention::Table);
         gpu
     }
 
@@ -109,8 +118,13 @@ impl Gpu {
         Gpu::compiled(&[kernels, include_str!("four.metal")].concat(), blocks)
     }
 
-    /// The second file needs Metal 4. Without it the engine still runs, only slower.
     pub fn compiled(kernels: &str, blocks: &str) -> Gpu {
+        let attention = [include_str!("attention.metal"), include_str!("attention_blocks.metal")];
+        Gpu::with_attention(kernels, blocks, attention)
+    }
+
+    /// `blocks` and the second file for attention need Metal 4. Without them the engine still runs, only slower.
+    pub fn with_attention(kernels: &str, blocks: &str, [rows, many_rows]: [&str; 2]) -> Gpu {
         let device = MTLCreateSystemDefaultDevice().expect("this program needs a Metal GPU");
         let compile = |source: &str| -> Result<Kernels, String> {
             let source = NSString::from_str(source);
@@ -123,11 +137,13 @@ impl Gpu {
             };
             library.functionNames().into_iter().map(kernel).collect()
         };
-        let mut kernels = compile(kernels).expect("kernels");
-        let blocks = compile(blocks);
+        let mut kernels = compile(&[kernels, rows].concat()).expect("kernels");
+        let blocks = compile(blocks).and_then(|blocks| Ok((blocks, compile(many_rows)?)));
         let no_units = blocks.as_ref().err().cloned();
-        kernels.extend(blocks.unwrap_or_default());
-        Gpu {
+        let (blocks, many_rows) = blocks.unwrap_or_default();
+        kernels.extend(blocks);
+        kernels.extend(many_rows);
+        let mut gpu = Gpu {
             kernels,
             queue: device.newCommandQueue().unwrap(),
             device,
@@ -135,8 +151,18 @@ impl Gpu {
             pool: Pool::default(),
             seconds: Cell::new(0.0),
             way: Cell::new(Way::Best),
+            attention: Cell::new(Attention::Best),
             no_units,
+        };
+        if gpu.no_units.is_none() {
+            let fits = gpu.empty([1, 1, 1]);
+            gpu.run("attend_fits", &[&fits], &[], [32, 1, 1]);
+            if gpu.read(&fits) != [1.0] {
+                gpu.no_units = Some("a product cannot take the registers of another".into());
+            }
+            gpu.seconds.set(0.0);
         }
+        gpu
     }
 
     pub fn name(&self) -> String {
@@ -198,6 +224,7 @@ impl Gpu {
     /// Wait for the GPU, then copy a tensor back.
     pub fn read(&self, tensor: &Tensor) -> Vec<f32> {
         assert!(!tensor.four, "4-bit weights are not a row of floats");
+        assert_eq!(tensor.bytes(), 4 * tensor.len(), "a cache with room to grow is not one row of floats");
         self.wait();
         let memory = tensor.buffer.raw.contents().cast::<f32>();
         unsafe { std::slice::from_raw_parts(memory.as_ptr(), tensor.len()) }.to_vec()
@@ -205,14 +232,44 @@ impl Gpu {
 
     /// Queue one kernel: its tensors, its parameters, and its grid of threads.
     pub fn run(&self, name: &str, tensors: &[&Tensor], params: &[u32], grid: [usize; 3]) {
+        let tall = if grid[1] > 1 {
+            self.kernels[name].maxTotalThreadsPerThreadgroup().min(1024) / GROUP
+        } else {
+            1
+        };
+        self.send(name, tensors, params, grid, [GROUP, tall, 1], &[]);
+    }
+
+    /// The same for a kernel whose threads work together: how many threadgroups, the threads in each, and the bytes
+    /// they share.
+    pub fn run_groups(
+        &self,
+        name: &str,
+        tensors: &[&Tensor],
+        params: &[u32],
+        [wide, high]: [usize; 2],
+        threads: usize,
+        shared: &[usize],
+    ) {
+        self.send(name, tensors, params, [wide * threads, high, 1], [threads, 1, 1], shared);
+    }
+
+    fn send(
+        &self,
+        name: &str,
+        tensors: &[&Tensor],
+        params: &[u32],
+        grid: [usize; 3],
+        group: [usize; 3],
+        shared: &[usize],
+    ) {
         let mut open = self.open.borrow_mut();
         let (_, encoder) = open.get_or_insert_with(|| {
             let commands = self.queue.commandBuffer().unwrap();
             let encoder = commands.computeCommandEncoder().unwrap();
             (commands, encoder)
         });
-        let kernel = &self.kernels[name];
-        encoder.setComputePipelineState(kernel);
+        encoder.setComputePipelineState(&self.kernels[name]);
         unsafe {
             for (i, tensor) in tensors.iter().enumerate() {
                 encoder.setBuffer_offset_atIndex(Some(&tensor.buffer.raw), 0, i);
@@ -221,10 +278,12 @@ impl Gpu {
                 let bytes = NonNull::from(params).cast();
                 encoder.setBytes_length_atIndex(bytes, size_of_val(params), tensors.len());
             }
+            for (i, bytes) in shared.iter().enumerate() {
+                encoder.setThreadgroupMemoryLength_atIndex(*bytes, i);
+            }
         }
         let size = |[width, height, depth]: [usize; 3]| MTLSize { width, height, depth };
-        let tall = if grid[1] > 1 { kernel.maxTotalThreadsPerThreadgroup().min(1024) / 32 } else { 1 };
-        encoder.dispatchThreads_threadsPerThreadgroup(size(grid), size([32, tall, 1]));
+        encoder.dispatchThreads_threadsPerThreadgroup(size(grid), size(group));
     }
 
     /// Send the queued kernels to the GPU and wait until they are done.
@@ -251,7 +310,8 @@ impl Gpu {
         }
         assert!(inner == inner_b && batch == b.shape[0], "{:?} x {:?}", a.shape, b.shape);
         let c = self.empty([batch, rows, cols]);
-        let sizes = [rows * inner, inner * cols];
+        // The keys and values of a cache may have room behind them.
+        let sizes = [rows * inner, if b.four { inner * cols } else { b.stride() }];
         let [[ar, ac], [br, bc], [a_size, b_size]] = [a_step, b_step, sizes];
         let params = [rows, cols, inner, ar, ac, a_size, br, bc, b_size].map(|n| n as u32);
         let shape = Shape { batch, rows, cols, inner, flip_b };
