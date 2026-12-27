@@ -33,6 +33,10 @@ cargo run --release --example gap -- <模型文件夹> 11  # 小计算并起来�
 cargo run --release --example replay     # 录一次反复放的执行器:先查它对不对,再种下几种错,看抓不抓得住
 cargo run --release --example replay -- count <模型文件夹> <4 比特文件夹>  # 不看钟:几条命令、几轮、几道屏障、中间结果占多少内存
 cargo run --release --example replay -- token <模型文件夹> <4 比特文件夹>  # 写一个 token,CPU 和 GPU 谁在等谁;换成 step 是训练一步,strip 是离上限多远
+cargo run --release --example peak -- check                 # 混合精度:先查它对不对,再种下几种错,看抓不抓得住;不用模型
+cargo run --release --example peak -- count <模型文件夹>     # 不看钟:训练一步每一块的字节、乘法和天花板,每一级梯子占多少内存
+cargo run --release --example peak -- answers <模型文件夹> <标准答案文件夹>  # 每种精度的梯度和 6 步损失,和第 5 集的标准答案比
+cargo run --release --example peak -- nano                  # 小模型训练 1000 步,FP32 和混合精度的损失曲线;每次跑一种,跑齐了写文件
 cargo run --release --example matmul     # 矩阵乘法一步一步改快:每一步快多少,离上限多远,为什么
 cargo run --release --example rulers     # 几把量错的尺子,各错多少;写进 film/rulers.json
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
@@ -88,6 +92,7 @@ cargo run --release chat out/qwen3-four
 | `src/fuse.rs` | 小编译器:哪几步小计算能并成一道,当场写出 GPU 程序 |
 | `src/by_hand.metal` | 编译器做不好的几处,人写的内核 |
 | `src/replay.rs` | 执行器:哪几条命令同时跑,在哪里等,结果放在哪里,录音什么时候还能放 |
+| `src/mixed.rs`、`src/mixed.metal` | 混合精度:乘法读 16 位,和、损失和优化器存的权重是 32 位;放大损失;一遍走完的优化器;攒梯度 |
 | `src/ahead.rs` | 放录音写字,让 GPU 自己挑下一个 token,不用等 CPU |
 | `src/learner.rs` | 放录音训练 |
 | `src/timeline.rs` | CPU 和 GPU 用同一只钟,记下谁在什么时候做什么 |

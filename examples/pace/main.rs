@@ -35,6 +35,7 @@ use nano_tensa::chat::page;
 use nano_tensa::data::{self, END, PADDING, Rng, Vocab, load_poems};
 use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::learner::Learner;
+use nano_tensa::mixed::{Recipe, Trainer};
 use nano_tensa::model::{CONFIG, Model};
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{AdamW, BATCH, OPENING, SEED, TEMPERATURE, forward_loss, total};
@@ -83,7 +84,7 @@ fn write_played(gpu: &Gpu, model: &Model, opening: &[u32]) -> f64 {
 /// Seconds for one training step from a recording, with the next one on its way before the loss of the last is read.
 fn train_played(
     gpu: &Gpu,
-    learner: &mut Learner,
+    mut learner: impl FnMut(&Tensor, &Tensor, usize, f32, usize) -> Tensor,
     steps: usize,
     rate: f32,
     lesson: impl Fn() -> (Tensor, Tensor, usize, usize),
@@ -96,7 +97,7 @@ fn train_played(
     };
     for _ in 0..steps {
         let (tokens, targets, batch, counted) = lesson();
-        let loss = learner.step(&tokens, &targets, batch, rate, counted);
+        let loss = learner(&tokens, &targets, batch, rate, counted);
         on_the_way.push_back((gpu.commit(), loss));
         if on_the_way.len() > 1 {
             look(on_the_way.pop_front().unwrap());
@@ -104,6 +105,23 @@ fn train_played(
     }
     on_the_way.into_iter().for_each(look);
     clock.elapsed().as_secs_f64() / steps as f64
+}
+
+/// One recorded step, as the engine trains in this episode: since episode 13 with products in BF16 and the joined
+/// update of src/mixed.rs.
+fn learner<'a>(
+    gpu: &'a Gpu,
+    model: &'a Model,
+    episode: u32,
+) -> impl FnMut(&Tensor, &Tensor, usize, f32, usize) -> Tensor {
+    let (mut learner, mut trainer) = match episode {
+        13.. => (None, Some(Trainer::new(gpu, model, Recipe::BF16))),
+        _ => (Some(Learner::new(gpu, model)), None),
+    };
+    move |tokens: &Tensor, targets: &Tensor, batch: usize, rate: f32, counted: usize| match &mut trainer {
+        Some(trainer) => trainer.step(&[[tokens.clone(), targets.clone()]], batch, rate, counted).remove(0),
+        None => learner.as_mut().unwrap().step(tokens, targets, batch, rate, counted),
+    }
 }
 
 /// Seconds for one training step, from the average of ten.
@@ -212,7 +230,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             model
         };
         if ahead {
-            let mut learner = Learner::new(&gpu, &model);
+            let mut learner = learner(&gpu, &model, episode);
             let lesson = || (gpu.ids(&text[..TOKENS]), gpu.ids(&text[1..=TOKENS]), 1, TOKENS);
             (step, step_good, step_json) = measure(&mut || train_played(&gpu, &mut learner, 1, 1e-5, lesson));
         } else {
@@ -234,7 +252,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             write(&gpu, &model, &opening)
         });
         if ahead {
-            let mut learner = Learner::new(&gpu, &model);
+            let mut learner = learner(&gpu, &model, episode);
             let lesson = || {
                 let (tokens, targets) = data::batch(&batch, CONFIG.context);
                 let counted = targets.iter().filter(|&&target| target != PADDING).count();
