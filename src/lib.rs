@@ -13,11 +13,13 @@
 //! `four` squeezes the weights into 4 bits, so that there is less to move.
 //! `mixed` lets products read 16-bit numbers, and keeps 32 bits where numbers are added up.
 //! `small` hangs a small part beside frozen weights, and `tune` teaches it a skill.
+//! `serve` decides who takes part in the next pass, and `crowd` computes it for everybody at once.
 
 pub mod ahead;
 pub mod attention;
 pub mod bench;
 pub mod chat;
+pub mod crowd;
 pub mod data;
 pub mod four;
 pub mod fuse;
@@ -29,6 +31,7 @@ pub mod mixed;
 pub mod model;
 pub mod product;
 pub mod replay;
+pub mod serve;
 pub mod small;
 pub mod tape;
 pub mod timeline;

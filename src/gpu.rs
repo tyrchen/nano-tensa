@@ -278,11 +278,21 @@ impl Gpu {
     pub fn with_attention(kernels: &str, blocks: &str, [rows, many_rows]: [&str; 2]) -> Gpu {
         let device = MTLCreateSystemDefaultDevice().expect("this program needs a Metal GPU");
         let compile = |source: &str| compile(&device, source);
-        let mut kernels =
-            compile(&[kernels, rows, include_str!("by_hand.metal"), include_str!("ahead.metal")].concat())
-                .expect("kernels");
-        let blocks = compile(blocks)
-            .and_then(|blocks| Ok((blocks, compile(many_rows)?, compile(include_str!("mixed.metal"))?)));
+        let mut kernels = compile(
+            &[
+                kernels,
+                rows,
+                include_str!("by_hand.metal"),
+                include_str!("ahead.metal"),
+                include_str!("crowd.metal"),
+            ]
+            .concat(),
+        )
+        .expect("kernels");
+        let blocks = compile(blocks).and_then(|blocks| {
+            let many_rows = compile(&[many_rows, include_str!("crowd_blocks.metal")].concat())?;
+            Ok((blocks, many_rows, compile(include_str!("mixed.metal"))?))
+        });
         let no_units = blocks.as_ref().err().cloned();
         let (blocks, many_rows, mixed) = blocks.unwrap_or_default();
         kernels.extend(blocks);
