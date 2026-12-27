@@ -19,6 +19,9 @@
 //!   cargo run --release --example pace -- 3 save       # and append them to film/pace.json, if they count
 //!   cargo run --release --example pace -- 3 save now   # do not wait for a quiet GPU; mark them provisional
 //!
+//! From episode 14 on the open model writes with a small part beside its weights, and the training step teaches only
+//! that part (src/small.rs), with the same 128 tokens. Teaching all weights is what it was: the same commands.
+//!
 //! A provisional row is replaced by the next one of the same episode and model. A row that counts is never replaced.
 
 #[path = "../limits/chip.rs"]
@@ -37,8 +40,10 @@ use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::learner::Learner;
 use nano_tensa::mixed::{Recipe, Trainer};
 use nano_tensa::model::{CONFIG, Model};
+use nano_tensa::small;
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{AdamW, BATCH, OPENING, SEED, TEMPERATURE, forward_loss, total};
+use nano_tensa::tune::{Example, Tuner, gather};
 use nano_tensa::words::Words;
 use nano_tensa::write::{pick, sample, write};
 use std::collections::VecDeque;
@@ -165,6 +170,16 @@ fn train_open(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, text: &[u32]) -> 
     clock.elapsed().as_secs_f64()
 }
 
+/// The same for a small part beside frozen weights.
+fn train_small(gpu: &Gpu, model: &Model, tuner: &mut Tuner, text: &Example) -> f64 {
+    let clock = Instant::now();
+    let found = gather(gpu, model, &[text], 1);
+    tuner.step(gpu, model, &found, 1e-5);
+    gpu.wait();
+    assert!(found.loss.is_finite() && found.counted == TOKENS);
+    clock.elapsed().as_secs_f64()
+}
+
 fn shell(command: &str) -> String {
     let out = Command::new("sh").args(["-c", command]).output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_string()
@@ -208,7 +223,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (writing, writing_good, writing_json, step, step_good, step_json);
     if let Some(folder) = folder {
         let words = Words::open(&format!("{folder}/tokenizer.json"))?;
-        let model = Model::open(&gpu, squeezed.unwrap_or(folder))?;
+        let mut model = Model::open(&gpu, squeezed.unwrap_or(folder))?;
+        let small_part = episode >= 14;
+        if small_part {
+            small::attach(&gpu, &mut model, &small::PLACES, small::RANK, small::SCALE, SEED);
+        }
         assert_eq!(model.four(), squeezed.is_some(), "the second folder is one made with `nano-tensa four`");
         let weight_bytes: usize = model.weights.iter().map(|w| w.bytes()).sum();
         let question = page(&words, &[("user", QUESTION.to_string())], false);
@@ -219,24 +238,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "\"question_tokens\":{},\"characters\":{CHARACTERS},\"weight_bytes\":{weight_bytes}",
             question.len()
         );
-        what_trained = format!("\"texts\":1,\"tokens_each\":{TOKENS},\"steps_per_round\":1");
+        let learning: usize = small::thin(&model).iter().map(|x| x.len()).sum();
+        let learning = if small_part { learning } else { model.config.parameters() };
+        what_trained = format!(
+            "\"texts\":1,\"tokens_each\":{TOKENS},\"steps_per_round\":1,\"numbers_that_learn\":{learning}"
+        );
         (writing, writing_good, writing_json) = measure(&mut || write_open(&gpu, &model, &question, ahead));
-        // Training needs FP32. Only one of the two models is in memory at a time.
-        let model = if squeezed.is_some() {
+        // Training all weights needs FP32. Only one of the two models is in memory at a time.
+        let model = if squeezed.is_some() && !small_part {
             drop(model);
             gpu.tidy();
             Model::open(&gpu, folder)?
         } else {
             model
         };
-        if ahead {
+        (step, step_good, step_json) = if small_part {
+            let text = Example { tokens: text[..=TOKENS].to_vec(), asked: 1 };
+            let mut tuner = Tuner::new(&gpu, &model);
+            measure(&mut || train_small(&gpu, &model, &mut tuner, &text))
+        } else if ahead {
             let mut learner = learner(&gpu, &model, episode);
             let lesson = || (gpu.ids(&text[..TOKENS]), gpu.ids(&text[1..=TOKENS]), 1, TOKENS);
-            (step, step_good, step_json) = measure(&mut || train_played(&gpu, &mut learner, 1, 1e-5, lesson));
+            measure(&mut || train_played(&gpu, &mut learner, 1, 1e-5, lesson))
         } else {
             let mut optimizer = AdamW::new(&gpu, &model);
-            (step, step_good, step_json) = measure(&mut || train_open(&gpu, &model, &mut optimizer, &text));
-        }
+            measure(&mut || train_open(&gpu, &model, &mut optimizer, &text))
+        };
     } else {
         let vocab = Vocab::load();
         let poems = load_poems("data/train.txt", &vocab);

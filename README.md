@@ -37,6 +37,8 @@ cargo run --release --example peak -- check                 # 混合精度:先�
 cargo run --release --example peak -- count <模型文件夹>     # 不看钟:训练一步每一块的字节、乘法和天花板,每一级梯子占多少内存
 cargo run --release --example peak -- answers <模型文件夹> <标准答案文件夹>  # 每种精度的梯度和 6 步损失,和第 5 集的标准答案比
 cargo run --release --example peak -- nano                  # 小模型训练 1000 步,FP32 和混合精度的损失曲线;每次跑一种,跑齐了写文件
+cargo run --release --example tune -- data  # 教真模型一样新本事:先看教材和考题;别的步骤写在 examples/tune/main.rs 开头
+cargo run --release --example gap -- <模型文件夹> 14  # 旁边挂着学来的一小份,再拆一遍
 cargo run --release --example matmul     # 矩阵乘法一步一步改快:每一步快多少,离上限多远,为什么
 cargo run --release --example rulers     # 几把量错的尺子,各错多少;写进 film/rulers.json
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
@@ -74,9 +76,19 @@ cargo run --release four out/qwen3 out/qwen3-four
 cargo run --release chat out/qwen3-four
 ```
 
+第 14 集起,可以教它一样新本事。原来的权重不动,只学旁边很小的一份,学完存成一个小文件。例子一行一个:问题,制表符,答案;检验用的例子不能和教的重复。停下来再运行同一条命令,会接着学:
+
+```sh
+cargo run --release --example tune -- data       # 我们自己出的教材:藏头诗,记账
+cargo run --release tune out/qwen3 out/tune/poem-train.tsv out/tune/poem-held.tsv out/poem.safetensors
+cargo run --release chat out/qwen3 1 out/poem.safetensors        # 带着小文件聊天,换一个文件就换一样本事
+cargo run --release fold out/qwen3 out/poem.safetensors out/qwen3-poem  # 或者折进权重,存成一个完整的模型
+```
+
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特,第 10 集的作业让注意力不再写那张分数表,第 11 集的作业写一个小编译器,把几步小计算并成一个内核,第 12 集的作业写一个执行器,录一次,反复放,第 13 集的作业让乘法读 16 位的数,和还是 32 位。测试都不用下载它。
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特,第 10 集的作业让注意力不再写那张分数表,第 11 集的作业写一个小编译器,把几步小计算并成一个内核,第 12 集的作业写一个执行器,录一次,反复放,第 13 集的作业让乘法读 16 位的数,和还是 32 位,第 14 集的作业教它一样新本事,原来的权重一位不动。测试都不用下载它。
+
 
 ## 从哪里读起
 
@@ -106,6 +118,8 @@ cargo run --release chat out/qwen3-four
 | `src/weights.rs` | 从 safetensors 文件里取出权重 |
 | `src/words.rs` | 分词:从字节开始,一对一对粘起来 |
 | `src/chat.rs` | 对话格式和聊天 |
+| `src/small.rs` | 挂在权重旁边的两块薄矩阵:怎么学,怎么存,怎么折进去 |
+| `src/tune.rs` | 教一个公开模型:例子、只算答案的损失、训练循环 |
 | `src/limits.rs` | 在纸上数一遍,再量芯片的两条上限:最快能有多快 |
 
 模型有 421 万个参数:4 层,4 个头,宽 256,一次最多看 64 个字,字表 4,096 个字。

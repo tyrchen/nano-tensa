@@ -8,13 +8,15 @@
 //!   cargo run --release --example gap -- <model folder> 10     # attention without the table, see src/attention.rs
 //!   cargo run --release --example gap -- <4-bit folder> 9 10   # the same with weights in 4 bits
 //!   cargo run --release --example gap -- <model folder> 11     # small steps in one kernel; 9 11 with 4 bits
+//!   cargo run --release --example gap -- <model folder> 14     # a small part hangs beside the weights, see src/small.rs
 //!
 //! Episode 6 measured the engine with its first kernels, and that is what runs without the 7: film/gap.json
 //! stays reproducible. With it the engine chooses its best kernels, parts 4 and 5 are left out, and the
 //! result goes to film/gap-07.json. With 9 the same is done with weights in 4 bits: film/gap-09.json. With 10
 //! attention no longer writes its table and the cache grows in place: film/gap-10.json and film/gap-10-four.json.
 //! There every length is also measured the old way, in the same run. With 11 small steps are fused, see src/fuse.rs:
-//! film/gap-11.json and film/gap-11-four.json.
+//! film/gap-11.json and film/gap-11-four.json. With 14 a new small part hangs beside q and v, and every length is also
+//! measured without it: film/gap-14.json. Its numbers do not matter for the time, only its size.
 //!
 //! Needs film/count.json made with measured limits. The model takes 2.4 GB. Writes film/gap.json.
 //!
@@ -54,6 +56,7 @@ use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
 use nano_tensa::model::{Cache, Model};
 use nano_tensa::product;
+use nano_tensa::small;
 use nano_tensa::tape::Tape;
 use nano_tensa::words::Words;
 use nano_tensa::write::{pick, write};
@@ -208,6 +211,10 @@ const KINDS_10: [(&str, &str, u32); 5] = [
     ("small", "其余的小计算", 11),
 ];
 
+/// In episode 14 a small part hangs beside the weights.
+const KINDS_14: [(&str, &str, u32); 6] =
+    [KINDS_10[0], KINDS_10[1], KINDS_10[2], KINDS_10[3], ("thin", "旁边的薄矩阵", 14), KINDS_10[4]];
+
 /// The commands of attention as src/attention.rs sends them: what was compare, softmax and mix is one, and the
 /// cache only receives its new row.
 fn stream(commands: Vec<Command>, named: &[&'static str], past: usize) -> (Vec<Command>, Vec<&'static str>) {
@@ -242,7 +249,7 @@ fn stream(commands: Vec<Command>, named: &[&'static str], past: usize) -> (Vec<C
 }
 
 /// The commands of episode 11 as the engine sent them: there is no paper for kernels that were written on the spot.
-fn as_sent(seen: &[Seen], vocab: usize) -> (Vec<Command>, Vec<&'static str>) {
+fn as_sent(seen: &[Seen], vocab: usize, thin: usize) -> (Vec<Command>, Vec<&'static str>) {
     let one = |s: &Seen| {
         let [out, all] = [s.buffers[s.buffers.len() - 1], s.buffers.iter().sum()];
         let mut c =
@@ -251,7 +258,11 @@ fn as_sent(seen: &[Seen], vocab: usize) -> (Vec<Command>, Vec<&'static str>) {
         let name = match s.kernel {
             "matmul_one_row" | "matmul_four" => {
                 c.multiplications = s.params[..3].iter().map(|&n| n as usize).product();
-                if s.params[1] as usize == vocab { "table" } else { "weights" }
+                match s.params[1..3] {
+                    [cols, inner] if cols.min(inner) as usize <= thin => "thin",
+                    [cols, _] if cols as usize == vocab => "table",
+                    _ => "weights",
+                }
             }
             "attend_row" => {
                 let [seen, width, q] = [s.params[3] as usize, s.params[5] as usize, s.buffers[0]];
@@ -314,8 +325,9 @@ fn shell(command: &str) -> String {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let folder = std::env::args().nth(1).ok_or("which model folder?")?;
-    let [now, seven, four, ten, eleven] =
-        ["now", "7", "9", "10", "11"].map(|wanted| std::env::args().skip(2).any(|word| word == wanted));
+    let [now, seven, four, ten, eleven, fourteen] =
+        ["now", "7", "9", "10", "11", "14"].map(|wanted| std::env::args().skip(2).any(|word| word == wanted));
+    let eleven = eleven || fourteen;
     let ten = ten || eleven;
     let seven = seven || four || ten; // what episode 7 chose is still there
     let lengths_wanted = if ten { &LENGTHS[..] } else { &LENGTHS[..UNTIL_9] };
@@ -358,7 +370,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     gpu.fuse.set(now_fuse);
     let spy = Spy::new(&gpu);
     let empty = gpu.memory();
-    let model = Model::open(&gpu, &folder)?;
+    let mut model = Model::open(&gpu, &folder)?;
     assert_eq!(
         model.four(),
         four,
@@ -377,6 +389,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let (mut lengths, mut parts, mut checks) = (vec![], vec![], vec![]);
+    let bare = Model { config: model.config, weights: model.weights.clone() };
+    if fourteen {
+        small::attach(&gpu, &mut model, &small::PLACES, small::RANK, small::SCALE, 14);
+    }
     let mut changes = String::new();
     let mut habits = String::new();
     let mut cache: Cache = vec![None; shape.layers];
@@ -403,7 +419,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut more = String::new();
         if ten {
             // The old way, in the same minutes: before episode 11 the small steps one by one, before 10 the table.
-            let old = if eleven {
+            let old = if fourteen {
+                ("without_the_small_part", "不挂小的那部分", &cache)
+            } else if eleven {
                 ("not_fused", "不融合", &cache)
             } else {
                 ("with_the_table", "写表", &old_cache)
@@ -413,9 +431,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             let full = eleven && cache.iter().flatten().any(|(k, _)| k.stride() == past * k.shape[2]);
             let old_cache = if full { &with_room(&gpu, &model, old.2, token) } else { old.2 };
             gpu.attention.set(old_attention);
-            gpu.fuse.set(Fuse::Off);
-            let (spans, note) =
-                bench.runs(1.05, |s: &Spans| s.wall, || one_token(&gpu, &model, old_cache, token, AS_IT_IS));
+            gpu.fuse.set(if fourteen { now_fuse } else { Fuse::Off });
+            let old_model = if fourteen { &bare } else { &model };
+            let (spans, note) = bench.runs(
+                1.05,
+                |s: &Spans| s.wall,
+                || one_token(&gpu, old_model, old_cache, token, AS_IT_IS),
+            );
             gpu.attention.set(now_attention);
             gpu.fuse.set(now_fuse);
             println!("  {}:{:.2} 毫秒,其中 GPU {:.2}", old.1, spans.wall, spans.gpu);
@@ -467,9 +489,11 @@ fn main() -> Result<(), Box<dyn Error>> {
             // Those of the small steps are not in the parameters of a command.
             let big = paper.commands.iter().zip(&named).filter(|(_, name)| **name != "small");
             let on_paper: usize = big.map(|(command, _)| command.multiplications).sum();
-            (paper.commands, named) = as_sent(&seen, shape.vocab);
+            (paper.commands, named) = as_sent(&seen, shape.vocab, if fourteen { small::RANK } else { 0 });
             let sent = paper.commands.iter().map(|c| c.multiplications).sum();
-            assert_eq!(on_paper, sent, "the products are no longer those on paper");
+            // One row meets every number of the small part once.
+            let thin: usize = small::thin(&model).iter().map(|x| x.len()).sum();
+            assert_eq!(on_paper + thin, sent, "the products are no longer those on paper");
             sent
         } else {
             compare(&paper.commands, &seen)
@@ -511,7 +535,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 [&spans, &kept],
                 (past, floor(past)),
                 speed,
-                if ten { &KINDS_10 } else { &KINDS },
+                if fourteen {
+                    &KINDS_14
+                } else if ten {
+                    &KINDS_10
+                } else {
+                    &KINDS
+                },
                 norm_bytes,
             ));
             if past == APART[0] && !seven {
@@ -575,6 +605,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     );
     let path = match (seven, four, ten) {
+        _ if fourteen => "film/gap-14.json",
         _ if eleven && four => "film/gap-11-four.json",
         _ if eleven => "film/gap-11.json",
         (_, true, true) => "film/gap-10-four.json",
