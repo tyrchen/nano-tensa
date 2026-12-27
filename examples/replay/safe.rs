@@ -1,9 +1,21 @@
 //! Is a recording safe? This walks through it with names instead of numbers and trusts nothing that src/replay.rs has
 //! worked out: it looks only at the bytes that every command reads and writes. tests/replay.rs uses it too.
 
-use nano_tensa::gpu::Tensor;
+use nano_tensa::gpu::{Gpu, Tensor};
+use nano_tensa::model::{Config, Model};
 use nano_tensa::replay::{Place, Recording};
 use std::collections::HashMap;
+
+/// A small model with random weights that are large enough. With those of Model::new a wrong angle changes the scores by
+/// a millionth, and no test would see it.
+pub fn loud(gpu: &Gpu, config: Config) -> Model {
+    let mut model = Model::new(gpu, config, 1);
+    for weight in &mut model.weights {
+        let louder = |x: &f32| if weight.shape[1] == 1 { 1.0 + 10.0 * x } else { 10.0 * x };
+        *weight = gpu.tensor(&gpu.read(weight).iter().map(louder).collect::<Vec<f32>>(), weight.shape);
+    }
+    model
+}
 
 /// Bytes from here to there in one block of memory.
 #[derive(Clone, Copy, PartialEq)]
@@ -29,6 +41,18 @@ pub fn order(recording: &Recording) -> Vec<usize> {
     let mut order: Vec<usize> = (0..rounds.len()).collect();
     order.sort_by_key(|&i| rounds[i]);
     order
+}
+
+/// For every place of a step the number that its tensor has on the sheet.
+#[allow(dead_code)] // the tests do not ask
+pub fn numbers(recording: &Recording) -> Vec<Vec<usize>> {
+    let one = |(step, i): (&nano_tensa::replay::Step, usize)| {
+        let uses = &recording.sheet.uses[i];
+        let (mut reads, mut writes) = (uses.reads.iter(), uses.writes.iter());
+        let next = |&written: &bool| *if written { writes.next() } else { reads.next() }.unwrap();
+        step.writes.iter().map(next).collect()
+    };
+    recording.steps.iter().zip(order(recording)).map(one).collect()
 }
 
 /// Everything that can go wrong, in words. Empty if the recording is safe.

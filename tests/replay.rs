@@ -19,7 +19,7 @@ use nano_tensa::timeline::now;
 use nano_tensa::train::AdamW;
 use nano_tensa::write::{self, pick};
 use reference::define;
-use safe::complaints;
+use safe::{complaints, loud};
 
 const ALL: [Line; 4] = [Line::Stops, Line::Early, Line::SideBySide, Line::Planned];
 
@@ -230,7 +230,7 @@ fn a_model_learns_the_same() {
     for config in models() {
         let run = |line: Line, played: bool| {
             gpu.line.set(line);
-            let model = Model::new(&gpu, config, 1);
+            let model = loud(&gpu, config);
             let (mut learner, mut optimizer) = (Learner::new(&gpu, &model), AdamW::new(&gpu, &model));
             let step = |step| {
                 let both = lesson(&gpu, step);
@@ -260,7 +260,7 @@ fn a_model_writes_the_same() {
     let gpu = Gpu::new();
     for config in models() {
         let room = if config.parts == Parts::Small { 59 } else { 600 };
-        let model = Model::new(&gpu, config, 1);
+        let model = loud(&gpu, config);
         let question = [3, 1, 4, 1, 5];
         let write = |line: Line, played: bool| {
             gpu.line.set(line);
@@ -293,7 +293,7 @@ fn a_model_writes_the_same() {
 fn recordings_are_safe() {
     let gpu = Gpu::new();
     for config in models() {
-        let model = Model::new(&gpu, config, 1);
+        let model = loud(&gpu, config);
         for fuse in [Fuse::Off, Fuse::Chains, Fuse::Best] {
             gpu.fuse.set(fuse);
             let mut learner = Learner::new(&gpu, &model);
@@ -342,7 +342,7 @@ fn kernels_write_what_they_say() {
         }
     };
     for config in models() {
-        let model = Model::new(&gpu, config, 1);
+        let model = loud(&gpu, config);
         for fuse in [Fuse::Off, Fuse::Best] {
             gpu.fuse.set(fuse);
             let mut learner = Learner::new(&gpu, &model);
@@ -374,7 +374,7 @@ fn recorded<'a>(gpu: &'a Gpu, model: &'a Model) -> Writer<'a> {
 #[test]
 fn another_shape_is_refused() {
     let gpu = Gpu::new();
-    let model = Model::new(&gpu, models()[1], 1);
+    let model = loud(&gpu, models()[1]);
     let writer = recorded(&gpu, &model);
     let recording = writer.recording().unwrap();
     let old = &recording.uploads[0];
@@ -393,7 +393,7 @@ fn another_shape_is_refused() {
 #[test]
 fn a_full_cache_ends_a_recording() {
     let gpu = Gpu::new();
-    let model = Model::new(&gpu, models()[1], 1);
+    let model = loud(&gpu, models()[1]);
     let mut writer = recorded(&gpu, &model);
     let recording = writer.recording().unwrap();
     assert_eq!(recording.room(), 256 - 6);

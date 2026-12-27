@@ -17,9 +17,19 @@ use std::rc::Rc;
 use std::time::Instant;
 
 type Object<T> = Retained<ProtocolObject<T>>;
-type Pool = Rc<RefCell<HashMap<usize, Vec<Object<dyn MTLBuffer>>>>>;
 pub type Kernel = Object<dyn MTLComputePipelineState>;
 type Kernels = HashMap<String, Kernel>;
+
+/// A block of memory, and the number of the last command buffer that may still need it.
+type Piece = (Object<dyn MTLBuffer>, usize);
+
+/// Memory that nobody holds any more, by its size.
+#[derive(Default)]
+struct Pool {
+    pieces: RefCell<HashMap<usize, Vec<Piece>>>,
+    /// How many command buffers were sent so far.
+    sent: Cell<usize>,
+}
 
 /// The command buffer that is being written.
 struct Open {
@@ -36,25 +46,29 @@ struct Buffer {
     raw: OnceCell<Object<dyn MTLBuffer>>,
     bytes: usize,
     device: Object<dyn MTLDevice>,
-    pool: Pool,
+    pool: Rc<Pool>,
 }
 
 impl Buffer {
     fn raw(&self) -> &Object<dyn MTLBuffer> {
         self.raw.get_or_init(|| {
-            let reused = self.pool.borrow_mut().get_mut(&self.bytes).and_then(Vec::pop);
-            reused.unwrap_or_else(|| {
-                let shared = MTLResourceOptions::StorageModeShared;
-                self.device.newBufferWithLength_options(self.bytes, shared).expect("out of memory")
-            })
+            let reused = self.pool.pieces.borrow_mut().get_mut(&self.bytes).and_then(Vec::pop);
+            reused.map_or_else(|| self.fresh(), |(raw, _)| raw)
         })
+    }
+
+    fn fresh(&self) -> Object<dyn MTLBuffer> {
+        let shared = MTLResourceOptions::StorageModeShared;
+        self.device.newBufferWithLength_options(self.bytes, shared).expect("out of memory")
     }
 }
 
 impl Drop for Buffer {
     fn drop(&mut self) {
         if let Some(raw) = self.raw.take() {
-            self.pool.borrow_mut().entry(self.bytes).or_default().push(raw);
+            // The command buffer that is being written may still use it.
+            let last = self.pool.sent.get() + 1;
+            self.pool.pieces.borrow_mut().entry(self.bytes).or_default().push((raw, last));
         }
     }
 }
@@ -144,10 +158,9 @@ pub struct Gpu {
     list: RefCell<Vec<Command>>,
     fused: RefCell<Shelf<Kernel>>,
     open: RefCell<Option<Open>>,
-    /// Command buffers that the GPU has received and nobody has waited for, and how many were sent altogether.
+    /// Command buffers that the GPU has received and nobody has waited for.
     in_flight: RefCell<VecDeque<Object<dyn MTLCommandBuffer>>>,
-    sent: Cell<usize>,
-    pool: Pool,
+    pool: Rc<Pool>,
     /// Time the GPU itself has spent working, from its own clock.
     pub seconds: Cell<f64>,
     /// How to multiply matrices.
@@ -251,13 +264,12 @@ impl Gpu {
             fused: Shelf(HashMap::new()).into(),
             open: RefCell::default(),
             in_flight: RefCell::default(),
-            sent: Cell::default(),
-            pool: Pool::default(),
+            pool: Rc::default(),
             seconds: Cell::new(0.0),
             way: Cell::new(Way::Best),
             attention: Cell::new(Attention::Best),
             fuse: Cell::new(Fuse::Best),
-            line: Cell::new(Line::Planned),
+            line: Cell::new(Line::Stops),
             piece: Cell::new(PIECE),
             uploads: RefCell::default(),
             recorded: RefCell::default(),
@@ -273,6 +285,7 @@ impl Gpu {
             }
             gpu.seconds.set(0.0);
         }
+        gpu.line.set(Line::Planned);
         gpu
     }
 
@@ -288,7 +301,7 @@ impl Gpu {
     /// Give the memory in the pool back to the system. Writing needs this: the cache grows with
     /// every token, so the old pieces never have the right size again.
     pub fn tidy(&self) {
-        self.pool.borrow_mut().clear();
+        self.pool.pieces.borrow_mut().clear();
     }
 
     /// Memory for a tensor. Its content is whatever was there before.
@@ -302,16 +315,19 @@ impl Gpu {
     }
 
     /// Memory that the CPU may write into at once. The pool may hold pieces that the GPU is still working with: the
-    /// CPU stops and waits, or it takes a new piece.
+    /// CPU stops and waits, or it takes one that the GPU has finished with.
     fn memory_to_fill(&self, bytes: usize) -> Rc<Buffer> {
         if self.line.get() == Line::Stops {
             self.wait();
         }
         let buffer = self.memory_of(bytes);
         if self.open.borrow().is_some() || !self.in_flight.borrow().is_empty() {
-            let shared = MTLResourceOptions::StorageModeShared;
-            let new = self.device.newBufferWithLength_options(bytes, shared).expect("out of memory");
-            buffer.raw.set(new).unwrap();
+            let done = self.done();
+            let finished = self.pool.pieces.borrow_mut().get_mut(&bytes).and_then(|pieces| {
+                let at = pieces.iter().position(|(_, last)| *last <= done)?;
+                Some(pieces.swap_remove(at).0)
+            });
+            buffer.raw.set(finished.unwrap_or_else(|| buffer.fresh())).unwrap();
         }
         buffer
     }
@@ -574,14 +590,19 @@ impl Gpu {
             open.encoder.endEncoding();
             open.commands.commit();
             self.in_flight.borrow_mut().push_back(open.commands);
-            self.sent.set(self.sent.get() + 1);
+            self.pool.sent.set(self.pool.sent.get() + 1);
         }
-        self.sent.get()
+        self.pool.sent.get()
+    }
+
+    /// How many command buffers are known to be done.
+    fn done(&self) -> usize {
+        self.pool.sent.get() - self.in_flight.borrow().len()
     }
 
     /// Wait until the first `number` command buffers are done.
     pub fn finish(&self, number: usize) {
-        while self.sent.get() - self.in_flight.borrow().len() < number {
+        while self.done() < number {
             let commands = self.in_flight.borrow_mut().pop_front().unwrap();
             self.timeline.time("wait", || commands.waitUntilCompleted());
             assert!(commands.error().is_none(), "GPU error: {:?}", commands.error());

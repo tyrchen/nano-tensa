@@ -34,8 +34,13 @@ struct Recorded {
 
 impl<'a> Writer<'a> {
     pub fn new(gpu: &'a Gpu, model: &'a Model, chooses: bool) -> Writer<'a> {
-        let cache = vec![None; model.config.layers];
-        Writer { gpu, model, cache, there: 0, chooses, last: None, played: 0 }
+        Writer::after(gpu, model, vec![None; model.config.layers], chooses)
+    }
+
+    /// Go on with a text that is in the cache already.
+    pub fn after(gpu: &'a Gpu, model: &'a Model, cache: Cache, chooses: bool) -> Writer<'a> {
+        let there = cache[0].as_ref().map_or(0, |(k, _)| k.shape[1]);
+        Writer { gpu, model, cache, there, chooses, last: None, played: 0 }
     }
 
     /// Read some tokens. Returns the scores, or the likeliest next token. The GPU need not have finished.
@@ -70,8 +75,9 @@ impl<'a> Writer<'a> {
             }
             // The cache is full. The ordinary way moves it to a larger place; after that we need a new recording.
             self.last = None;
-            gpu.tidy();
         }
+        // The pieces that lie around come from a longer row of tokens, or from a smaller cache. Nobody takes them again.
+        gpu.tidy();
         let at = self.there;
         let (result, mut recording) = gpu.record(|| self.read(id));
         let ready = self.last.take().is_some_and(|(before, _)| recording.learn(&before.recording));

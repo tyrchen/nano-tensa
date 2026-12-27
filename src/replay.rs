@@ -347,12 +347,13 @@ impl Recording {
 
     /// Can it be played with this change? If not, why.
     pub fn fits(&self, change: &Change) -> Result<(), String> {
+        let uses = |tensor| self.steps.iter().flat_map(|step| &step.places).any(|p| p.block.is(tensor));
+        if !change.tensors.iter().all(|(old, _)| uses(old)) {
+            return Err("the recording does not use this tensor".into());
+        }
         for (old, new) in change.tensors {
             if old.shape != new.shape || old.bytes() != new.bytes() {
                 return Err(format!("recorded for {:?}, not for {:?}", old.shape, new.shape));
-            }
-            if !self.steps.iter().flat_map(|step| &step.places).any(|place| place.block.is(old)) {
-                return Err("the recording does not use this tensor".into());
             }
         }
         if change.later > self.room() {
