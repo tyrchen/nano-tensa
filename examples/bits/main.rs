@@ -350,6 +350,7 @@ fn engine(lab: &Lab) -> Result<String, Box<dyn Error>> {
     if !fs::exists(format!("{folder}/tokenizer.json"))? {
         nano_tensa::four::convert(&lab.folder, folder)?;
     }
+    lab.gpu.tidy();
     let before = lab.gpu.memory();
     let model = Model::open(&lab.gpu, folder)?;
     assert!(model.four());
@@ -377,6 +378,38 @@ fn engine(lab: &Lab) -> Result<String, Box<dyn Error>> {
     ))
 }
 
+/// Memory on the GPU, with FP32 and with 4 bits: the weights alone, after a question of 24 tokens has been read at
+/// once, and after one more token. Many rows open a matrix into FP32 for a moment, and the table is the largest.
+fn memory(lab: &Lab) -> Result<String, Box<dyn Error>> {
+    let mut rows = vec![];
+    for (name, folder) in [("FP32", lab.folder.as_str()), ("4 bits", "out/bits/four")] {
+        lab.gpu.tidy();
+        let empty = lab.gpu.memory();
+        let model = Model::open(&lab.gpu, folder)?;
+        lab.gpu.tidy();
+        let weights = lab.gpu.memory() - empty;
+        let mut cache = vec![None; model.config.layers];
+        let mut reach = |ids: &[u32]| {
+            let mut tape = Tape::new(&lab.gpu);
+            model.forward(&mut tape, &lab.gpu.ids(ids), 1, Some(&mut cache));
+            lab.gpu.wait();
+            let most = lab.gpu.memory() - empty;
+            drop(tape);
+            lab.gpu.tidy();
+            most
+        };
+        let text = &lab.texts[0].1;
+        let (question, token) = (reach(&text[..24]), reach(&text[24..25]));
+        println!(
+            "memory   {name}: weights {weights}, reading 24 tokens {question}, writing one {token} bytes"
+        );
+        rows.push(format!(
+            "{{\"weights_in\":{name:?},\"weights\":{weights},\"reading_24_tokens\":{question},\"writing_one\":{token}}}"
+        ));
+    }
+    Ok(rows.join(",\n"))
+}
+
 type Block = fn(&Lab) -> Result<String, Box<dyn Error>>;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -388,7 +421,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let lab = Lab::open(folder, answers)?;
     let [zh, en] = [0, 1].map(|i| lab.texts[i].1.len());
     println!("{zh} tokens of Chinese, {en} of English");
-    let blocks: [(&str, Block); 7] = [
+    let blocks: [(&str, Block); 8] = [
+        ("memory", memory),
         ("engine", engine),
         ("picture", picture),
         ("weights", weights),

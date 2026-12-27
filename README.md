@@ -54,7 +54,7 @@ cargo run --release chat out/qwen3
 
 聊天时 GPU 上大约占 2.4 GB。它很小,常识经常答错;引擎算得对不对,见 `film/notes-05.md`。
 
-第 9 集起,权重可以压成 4 比特,GPU 上只占 0.34 GB,写得也更快。答案会变差一些,差多少见 `film/notes-09.md`:
+第 9 集起,权重可以压成 4 比特,在 GPU 上占 0.34 GB(读问题的一瞬间会到 1.1 GB),写得也更快。答案会变差一些,差多少见 `film/notes-09.md`:
 
 ```sh
 cargo run --release four out/qwen3 out/qwen3-four

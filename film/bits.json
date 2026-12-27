@@ -1,4 +1,8 @@
 {"model":"Qwen/Qwen3-0.6B","tokens_zh":19320,"tokens_en":14059,"tokens_at_once":512,"ours":"4bit_32_search",
+"memory":[
+{"weights_in":"FP32","weights":2384199680,"reading_24_tokens":2514960384,"writing_one":2401730560},
+{"weights_in":"4 bits","weights":335511552,"reading_24_tokens":1128103936,"writing_one":352780288}
+],
 "engine":[
 {"weight_bytes":335503360,"loss_zh":4.0608,"loss_en":3.5023,"furthest_score":5.2452087e-6,"largest_score":25.903,"same_choices":475,"choices":574,
 "answers":[
