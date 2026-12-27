@@ -5,6 +5,8 @@
 //   the warps         a warp that waits for its loads cannot multiply. So give the moving to other warps (apart)
 //   the memory path   global loads and ldmatrix stand in each other's way. Then the multiplication itself takes
 //                     more ticks while loads are under way (phases)
+// The first one can also be taken away altogether: run.py --only overlap --clock 585 holds the card at a clock so
+// low that it never meets its power limit.
 #include <dlfcn.h>
 #include <nvml.h>
 

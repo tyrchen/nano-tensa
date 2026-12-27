@@ -9,7 +9,7 @@
 It needs an NVIDIA card (Turing or later) and the CUDA toolkit; no Python packages. A program is only
 timed after its check has passed and the check has caught the mistake planted in every kernel.
 """
-import argparse, datetime, glob, hashlib, json, os, re, shutil, subprocess, sys, threading, time
+import argparse, atexit, datetime, glob, hashlib, json, os, re, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -72,6 +72,8 @@ def main():
     parser.add_argument("--check-only", action="store_true")
     parser.add_argument("--commit", default=output("git", "-C", ROOT, "rev-parse", "HEAD") or "unknown")
     parser.add_argument("--out", help="default: film/cuda/<card>")
+    parser.add_argument("--clock", type=int, help="hold the card at this many MHz, below its power limit (needs root); "
+                        "the results go to <program>-<clock>mhz.json")
     options = parser.parse_args()
 
     nvcc = shutil.which("nvcc") or shutil.which("/usr/local/cuda/bin/nvcc")
@@ -95,6 +97,12 @@ def main():
     build = os.path.join(ROOT, "out", "cuda")
     os.makedirs(out, exist_ok=True)
     os.makedirs(build, exist_ok=True)
+
+    if options.clock:
+        done = subprocess.run(["nvidia-smi", "-i", "0", "-lgc", f"{options.clock},{options.clock}"], capture_output=True, text=True)
+        if done.returncode:
+            sys.exit(f"the clock could not be set: {done.stdout}{done.stderr}")
+        atexit.register(subprocess.run, ["nvidia-smi", "-i", "0", "-rgc"], capture_output=True)
 
     failed = []
     for name in options.only or PROGRAMS:
@@ -162,6 +170,7 @@ def main():
             "program": name, "ok": ok, "quick": options.quick,
             "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             "card": card, "driver": driver, "cuda": toolkit, "sm": sm, "memory_mib": float(memory), "power_limit_w": limit,
+            **({"fixed_clock_mhz": options.clock} if options.clock else {}),
             "commit": options.commit,
             "sources_sha256": {os.path.basename(f): hashlib.sha256(open(f, "rb").read()).hexdigest() for f in files},
             "commands": commands,
@@ -170,9 +179,10 @@ def main():
         }
         lines = json.dumps({k: v for k, v in record.items() if k not in ("result", "sampled")}, ensure_ascii=False, indent=1)
         rows = ",\n".join("  " + json.dumps(r) for r in result or [])
-        with open(f"{out}/{name}.json", "w") as f:
+        path = f"{out}/{name}{f'-{options.clock}mhz' if options.clock else ''}.json"
+        with open(path, "w") as f:
             f.write(lines[:-2] + f',\n "result": [\n{rows}\n ],\n "sampled": {json.dumps(sampled)}\n}}\n')
-        json.load(open(f"{out}/{name}.json"))
+        json.load(open(path))
     print("failed: " + ", ".join(failed) if failed else "all good", flush=True)
     sys.exit(bool(failed))
 

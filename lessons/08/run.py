@@ -11,6 +11,8 @@
 Tests need a C++17 compiler (c++, g++ or clang++). The card needs nvcc, which Colab and Kaggle have.
 The words are those of cargo, so that lessons/check.py treats this lesson like the others.
 """
+import datetime
+import json
 import os
 import re
 import shutil
@@ -106,11 +108,20 @@ def run(solution, found, only_check=False):
     if only_check:
         print(done.stdout)
         return True
-    ok = True
+    rows = []
     for binary in (ladder, ladder + "-tight"):
-        ok = ok and subprocess.run([binary, "measure", binary + ".json"]).returncode == 0
-    print(f"\n每一次的时间都在 {os.path.relpath(BUILD, ROOT)}/ladder.json 和 ladder-tight.json 里。")
-    return ok
+        if subprocess.run([binary, "measure", binary + "-rows.json"]).returncode:
+            return False
+        rows += json.load(open(binary + "-rows.json"))
+    with open(ladder + ".json", "w", encoding="utf-8") as f:
+        date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        lines = ",\n".join("  " + json.dumps(row, ensure_ascii=False) for row in rows)
+        f.write(f'{{\n "card": {json.dumps(name)},\n "date": {json.dumps(date)},\n "result": [\n{lines}\n ]\n}}\n')
+    print(f"\n每一次的时间都在 {os.path.relpath(ladder, ROOT)}.json 里。")
+    if any(row.get("timed_result_checked") is False for row in rows):
+        print("量速度的那几次里,有的结果不对。")
+        return False
+    return True
 
 
 def main():
