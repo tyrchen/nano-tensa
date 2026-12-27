@@ -92,6 +92,17 @@ impl Gpu {
         self.device.name().to_string()
     }
 
+    /// Bytes this program holds on the GPU, in use or waiting in the pool.
+    pub fn memory(&self) -> usize {
+        self.device.currentAllocatedSize()
+    }
+
+    /// Give the memory in the pool back to the system. Writing needs this: the cache grows with
+    /// every token, so the old pieces never have the right size again.
+    pub fn tidy(&self) {
+        self.pool.borrow_mut().clear();
+    }
+
     /// Memory for a tensor. Its content is whatever was there before.
     pub fn empty(&self, shape: [usize; 3]) -> Tensor {
         let bytes = shape.iter().product::<usize>() * 4;

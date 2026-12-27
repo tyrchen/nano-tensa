@@ -74,17 +74,67 @@ impl<'a> Tape<'a> {
         self.push("add", y, Some(Box::new(move |_, dy| vec![(a, dy.clone()), (b, dy.clone())])))
     }
 
+    /// y = a * b, number by number; a single row b is used for every row of a.
+    /// Back: da = dy * b and db = dy * a, added up over the rows that used it.
+    pub fn multiply(&mut self, a: Var, b: Var) -> Var {
+        let (x, w) = (self.value(a), self.value(b));
+        assert!(x.shape == w.shape || w.shape == [1, 1, x.shape[2]], "{:?} * {:?}", x.shape, w.shape);
+        let times = |gpu: &Gpu, x: &Tensor, w: &Tensor| {
+            let y = gpu.empty(x.shape);
+            gpu.run("multiply", &[x, w, &y], &[w.len() as u32], [x.len(), 1, 1]);
+            y
+        };
+        let y = times(self.gpu, &x, &w);
+        let backward = move |gpu: &Gpu, dy: &Tensor| {
+            let db = gpu.empty(w.shape);
+            let params = [w.len() as u32, (x.len() / w.len()) as u32];
+            gpu.run("multiply_back", &[&x, dy, &db], &params, [w.len(), 1, 1]);
+            vec![(a, times(gpu, dy, &w)), (b, db)]
+        };
+        self.push("multiply", y, Some(Box::new(backward)))
+    }
+
     /// Negative numbers become 0.  Back: the gradient passes only where x was positive.
     pub fn relu(&mut self, a: Var) -> Var {
+        self.each("relu", "relu_back", a)
+    }
+
+    /// A relu without the corner.
+    pub fn silu(&mut self, a: Var) -> Var {
+        self.each("silu", "silu_back", a)
+    }
+
+    fn each(&mut self, name: &'static str, back: &'static str, a: Var) -> Var {
         let x = self.value(a);
         let y = self.gpu.empty(x.shape);
-        self.gpu.run("relu", &[&x, &y], &[], [x.len(), 1, 1]);
+        self.gpu.run(name, &[&x, &y], &[], [x.len(), 1, 1]);
         let backward = move |gpu: &Gpu, dy: &Tensor| {
             let dx = gpu.empty(x.shape);
-            gpu.run("relu_back", &[&x, dy, &dx], &[], [x.len(), 1, 1]);
+            gpu.run(back, &[&x, dy, &dx], &[], [x.len(), 1, 1]);
             vec![(a, dx)]
         };
-        self.push("relu", y, Some(Box::new(backward)))
+        self.push(name, y, Some(Box::new(backward)))
+    }
+
+    /// Turn every row by the angles of its place: this is how a word knows where it stands.
+    /// Back: turn the gradient the other way.
+    pub fn rotate(&mut self, a: Var, turns: &Tensor) -> Var {
+        let (x, turns) = (self.value(a), turns.clone());
+        let turn = move |gpu: &Gpu, x: &Tensor, way: f32| {
+            let y = gpu.empty(x.shape);
+            let params = [turns.shape[1] as u32, turns.shape[2] as u32, way.to_bits()];
+            gpu.run("rotate", &[x, &turns, &y], &params, [x.len(), 1, 1]);
+            y
+        };
+        let y = turn(self.gpu, &x, 1.0);
+        self.push("rotate", y, Some(Box::new(move |gpu, dy| vec![(a, turn(gpu, dy, -1.0))])))
+    }
+
+    /// The same numbers under another shape.  Back: the old shape again.
+    pub fn reshape(&mut self, a: Var, shape: [usize; 3]) -> Var {
+        let x = self.value(a);
+        let y = x.reshape(shape);
+        self.push("reshape", y, Some(Box::new(move |_, dy| vec![(a, dy.reshape(x.shape))])))
     }
 
     /// Bring every row to the same length.
@@ -102,12 +152,13 @@ impl<'a> Tape<'a> {
     }
 
     /// Scores to shares, one row at a time. Row 0 is character number `start` of the
-    /// text, and no row may look at a later character.
-    pub fn softmax(&mut self, a: Var, scale: f32, start: usize) -> Var {
+    /// text, and no row may look at a later character. After `chars` rows the text starts
+    /// over: another head, asking the same keys.
+    pub fn softmax(&mut self, a: Var, scale: f32, start: usize, chars: usize) -> Var {
         let x = self.value(a);
         let y = self.gpu.empty(x.shape);
         let [batch, rows, cols] = x.shape;
-        let params = [rows as u32, cols as u32, start as u32, scale.to_bits()];
+        let params = [chars as u32, cols as u32, start as u32, scale.to_bits()];
         self.gpu.run("softmax", &[&x, &y], &params, [batch * rows, 1, 1]);
         let shares = y.clone();
         let backward = move |gpu: &Gpu, dy: &Tensor| {

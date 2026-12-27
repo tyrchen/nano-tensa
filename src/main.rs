@@ -4,7 +4,7 @@ use nano_tensa::data::{Rng, Vocab};
 use nano_tensa::gpu::Gpu;
 use nano_tensa::model::Model;
 use nano_tensa::train::TEMPERATURE;
-use nano_tensa::{bench, train, write};
+use nano_tensa::{bench, chat, train, write};
 use std::error::Error;
 use std::io::{Write, stdout};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,7 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const HELP: &str = "用法:
   nano-tensa train [步数]                  从头训练,模型存到 out/model.bin
   nano-tensa write [开头] [温度] [种子]    接着开头写一首诗
-  nano-tensa bench                         测矩阵乘法的速度";
+  nano-tensa bench                         测矩阵乘法的速度
+  nano-tensa chat <模型文件夹> [种子]      和一个公开模型聊天";
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -24,6 +25,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             let temperature = arg(2).map_or(Ok(TEMPERATURE), str::parse)?;
             let seed = arg(3).map_or(Ok(now), str::parse)?;
             write_one(arg(1).unwrap_or(""), temperature, seed)?;
+        }
+        Some("chat") => {
+            chat::chat(arg(1).ok_or(HELP)?, arg(2).map_or(Ok(1), str::parse)?)?;
         }
         Some("bench") => bench::bench(&Gpu::new()),
         _ => println!("{HELP}"),

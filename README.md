@@ -20,6 +20,21 @@ cargo run --release --example check      # 张量、步长、自动求导,再种
 cargo test --release                     # 检查每一步算得对不对
 ```
 
+### 和一个公开模型聊天
+
+同一台引擎也能装上 [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B)(Apache-2.0)。先下载三个文件,共 1.5 GB:
+
+```sh
+mkdir -p out/qwen3 && cd out/qwen3
+for f in config.json tokenizer.json model.safetensors; do
+  curl -LO https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/$f
+done
+cd ../..
+cargo run --release chat out/qwen3
+```
+
+聊天时 GPU 上大约占 2.4 GB。它很小,常识经常答错;引擎算得对不对,见 `film/notes-05.md`。
+
 在 M5 Pro(20 核 GPU)上,训练一次用了 4 到 5 分钟。别的机器没有测过。
 
 ## 从哪里读起
@@ -34,6 +49,10 @@ cargo test --release                     # 检查每一步算得对不对
 | `src/train.rs` | 训练循环和 AdamW |
 | `src/write.rs` | 一个字一个字地写,用上 KV 缓存 |
 | `src/bench.rs` | 测速 |
+| `src/json.rs` | 读公开模型的设置和词表 |
+| `src/weights.rs` | 从 safetensors 文件里取出权重 |
+| `src/words.rs` | 分词:从字节开始,一对一对粘起来 |
+| `src/chat.rs` | 对话格式和聊天 |
 
 模型有 421 万个参数:4 层,4 个头,宽 256,一次最多看 64 个字,字表 4,096 个字。
 

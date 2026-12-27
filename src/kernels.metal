@@ -73,6 +73,48 @@ kernel void relu_back(device const float* x, device const float* dy, device floa
     dx[i] = x[i] > 0 ? dy[i] : 0;
 }
 
+// A smooth relu: far below 0 it gives almost nothing, far above 0 it changes nothing.
+kernel void silu(device const float* x, device float* y,
+                 uint i [[thread_position_in_grid]]) {
+    y[i] = x[i] / (1 + exp(-x[i]));
+}
+
+kernel void silu_back(device const float* x, device const float* dy, device float* dx,
+                      uint i [[thread_position_in_grid]]) {
+    float open = 1 / (1 + exp(-x[i]));
+    dx[i] = dy[i] * (open + x[i] * open * (1 - open));
+}
+
+// Number by number. b may be a single row, which is then used again for every row of a.
+kernel void multiply(device const float* a, device const float* b, device float* y,
+                     constant uint& b_size, uint i [[thread_position_in_grid]]) {
+    y[i] = a[i] * b[i % b_size];
+}
+
+// The way back to b: a number that was used in many rows collects from all of them.
+kernel void multiply_back(device const float* a, device const float* dy, device float* db,
+                          constant uint2& p, uint i [[thread_position_in_grid]]) {
+    uint b_size = p.x, rows = p.y;
+    float sum = 0;
+    for (uint row = 0; row < rows; row++) sum += a[row * b_size + i] * dy[row * b_size + i];
+    db[i] = sum;
+}
+
+struct Rotate { uint chars, width; float way; };
+
+// Read a row as points on a plane: number j is x and number j + width / 2 is y. Turn every
+// point around the origin; `turns` holds the cosines and sines for each place in the text.
+// `way` is 1 to turn, -1 to turn back.
+kernel void rotate(device const float* x, device const float* turns, device float* y,
+                   constant Rotate& p, uint i [[thread_position_in_grid]]) {
+    uint col = i % p.width, half_width = p.width / 2, j = col % half_width;
+    turns += i / p.width % p.chars * p.width;
+    x += i - col;
+    float cosine = turns[j], sine = turns[j + half_width] * p.way;
+    y[i] = col < half_width ? x[j] * cosine - x[j + half_width] * sine
+                            : x[j] * sine + x[j + half_width] * cosine;
+}
+
 // Swap the two middle axes: [batch, m, n, width] becomes [batch, n, m, width].
 // This is how one wide row is cut into heads, and how the heads are put back.
 kernel void swap_axes(device const float* x, device float* y, constant uint3& p,
@@ -112,14 +154,14 @@ kernel void rmsnorm_back(device const float* x, device const float* dy, device f
     for (uint j = 0; j < cols; j++) dx[j] = scale * (dy[j] - x[j] * dot * scale * scale / cols);
 }
 
-struct Softmax { uint rows, cols, start; float scale; };
+struct Softmax { uint chars, cols, start; float scale; };
 
 // Turn a row of scores into shares that add up to 1. A character may look at itself
 // and at what came before it; everything after it gets a share of 0.
 kernel void softmax(device const float* x, device float* y, constant Softmax& p,
                     uint i [[thread_position_in_grid]]) {
     x += i * p.cols; y += i * p.cols;
-    uint visible = min(p.start + i % p.rows + 1, p.cols);
+    uint visible = min(p.start + i % p.chars + 1, p.cols);
     float top = -INFINITY, sum = 0;
     for (uint j = 0; j < visible; j++) top = max(top, x[j] * p.scale);
     for (uint j = 0; j < visible; j++) sum += exp(x[j] * p.scale - top);

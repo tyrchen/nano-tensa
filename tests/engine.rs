@@ -2,13 +2,20 @@
 
 use nano_tensa::data::{END, PADDING, Rng, Vocab, batch, load_poems};
 use nano_tensa::gpu::{Gpu, Tensor};
-use nano_tensa::model::{Config, Model};
+use nano_tensa::json::Json;
+use nano_tensa::model::{Config, Model, Parts};
 use nano_tensa::tape::{Tape, Var};
 use nano_tensa::train::{AdamW, evaluate, forward_loss, total};
-use nano_tensa::write::{sample, write_poem};
+use nano_tensa::words::pieces;
+use nano_tensa::write::{pick, sample, write_poem};
 use std::collections::HashSet;
 
-const SMALL: Config = Config { vocab: 96, context: 16, dim: 32, heads: 4, layers: 2 };
+const SMALL: Config = Config { vocab: 96, context: 16, dim: 32, heads: 4, layers: 2, parts: Parts::Small };
+
+/// The parts of an open model in the same small size. Its sizes are all different on purpose:
+/// four heads share two sets of keys, and a head is not dim / heads wide.
+const SMALL_OPEN: Config =
+    Config { parts: Parts::Qwen3 { key_heads: 2, head_width: 12, wide: 48, slowest: 10_000.0 }, ..SMALL };
 
 fn numbers(rng: &mut Rng, count: usize) -> Vec<f32> {
     (0..count).map(|_| rng.normal()).collect()
@@ -88,13 +95,47 @@ fn gradient_of_relu() {
 }
 
 #[test]
+fn gradient_of_silu() {
+    check_gradient(&[[1, 5, 6]], |t, x| t.silu(x[0]));
+}
+
+#[test]
+fn gradient_of_multiply() {
+    check_gradient(&[[2, 3, 4], [2, 3, 4]], |t, x| t.multiply(x[0], x[1]));
+    // One row for all: it must collect the gradients of every row that used it.
+    check_gradient(&[[2, 3, 4], [1, 1, 4]], |t, x| t.multiply(x[0], x[1]));
+}
+
+#[test]
+fn gradient_of_rotate() {
+    check_gradient(&[[2, 3, 4]], |t, x| {
+        let angles = [[0.0f32, 0.3], [1.0, 0.5], [2.0, 0.7]];
+        let turns: Vec<f32> =
+            angles.iter().flat_map(|a| a.map(f32::cos).into_iter().chain(a.map(f32::sin))).collect();
+        let turns = t.gpu.tensor(&turns, [1, 3, 4]);
+        t.rotate(x[0], &turns)
+    });
+}
+
+/// Two heads that ask the same keys: rows 0..3 are one head, rows 3..6 the other.
+#[test]
+fn gradient_of_shared_keys() {
+    check_gradient(&[[2, 3, 4], [1, 3, 4]], |t, x| {
+        let q = t.reshape(x[0], [1, 6, 4]);
+        let scores = t.matmul(q, x[1], true);
+        let shares = t.softmax(scores, 0.5, 0, 3);
+        t.reshape(shares, [2, 3, 3])
+    });
+}
+
+#[test]
 fn gradient_of_rmsnorm() {
     check_gradient(&[[2, 3, 8]], |t, x| t.rmsnorm(x[0]));
 }
 
 #[test]
 fn gradient_of_softmax() {
-    check_gradient(&[[2, 6, 6]], |t, x| t.softmax(x[0], 0.5, 0));
+    check_gradient(&[[2, 6, 6]], |t, x| t.softmax(x[0], 0.5, 0, 6));
 }
 
 #[test]
@@ -122,8 +163,17 @@ fn gradient_of_cross_entropy() {
 /// The whole model at once: nudge weights in every tensor.
 #[test]
 fn gradient_of_the_model() {
+    check_model_gradient(SMALL);
+}
+
+#[test]
+fn gradient_of_an_open_model() {
+    check_model_gradient(SMALL_OPEN);
+}
+
+fn check_model_gradient(config: Config) {
     let gpu = Gpu::new();
-    let mut model = Model::new(&gpu, SMALL, 3);
+    let mut model = Model::new(&gpu, config, 3);
     // Larger weights than at the start of training, so that the slopes are easy to measure.
     for weight in &mut model.weights {
         let data: Vec<f32> = gpu.read(weight).iter().map(|x| x * 10.0).collect();
@@ -207,8 +257,13 @@ fn scores(gpu: &Gpu, model: &Model, tokens: &[u32]) -> Vec<f32> {
 /// Changing a character must not change any score before it, and must change its own.
 #[test]
 fn no_peeking_at_the_future() {
+    check_no_peeking(SMALL);
+    check_no_peeking(SMALL_OPEN);
+}
+
+fn check_no_peeking(config: Config) {
     let gpu = Gpu::new();
-    let model = Model::new(&gpu, SMALL, 5);
+    let model = Model::new(&gpu, config, 5);
     let tokens: Vec<u32> = (0..16).map(|i| i * 5 + 1).collect();
     let before = scores(&gpu, &model, &tokens);
     for at in 0..16 {
@@ -222,7 +277,7 @@ fn no_peeking_at_the_future() {
 }
 
 /// Teach one small batch by heart. Returns the model and its poems.
-fn overfit(gpu: &Gpu) -> (Model, Vec<Vec<u32>>, f64) {
+fn overfit(gpu: &Gpu, config: Config) -> (Model, Vec<Vec<u32>>, f64) {
     let mut rng = Rng(2);
     // Different first characters, so that every later character can be known for sure.
     let poems: Vec<Vec<u32>> = (0..8)
@@ -230,7 +285,7 @@ fn overfit(gpu: &Gpu) -> (Model, Vec<Vec<u32>>, f64) {
             (0..10 + i % 3).map(|j| if j == 0 { i + 1 } else { 1 + (rng.next_u64() % 95) as u32 }).collect()
         })
         .collect();
-    let model = Model::new(gpu, SMALL, 1);
+    let model = Model::new(gpu, config, 1);
     let mut optimizer = AdamW::new(gpu, &model);
     // The first character is a free choice among eight: leave it out of the loss.
     let (inputs, mut targets) = batch(&poems.iter().collect::<Vec<_>>(), SMALL.context);
@@ -252,8 +307,13 @@ fn overfit(gpu: &Gpu) -> (Model, Vec<Vec<u32>>, f64) {
 
 #[test]
 fn one_small_batch_can_be_learned_by_heart() {
+    learn_by_heart(SMALL);
+    learn_by_heart(SMALL_OPEN);
+}
+
+fn learn_by_heart(config: Config) {
     let gpu = Gpu::new();
-    let (model, poems, loss) = overfit(&gpu);
+    let (model, poems, loss) = overfit(&gpu, config);
     println!("loss after 400 steps on one batch: {loss:.5}");
     assert!(loss < 0.01, "{loss}");
     // Given the first character, it recites the rest and knows where to stop.
@@ -266,8 +326,13 @@ fn one_small_batch_can_be_learned_by_heart() {
 /// everything again for every character.
 #[test]
 fn cache_changes_nothing() {
+    check_cache(SMALL);
+    check_cache(SMALL_OPEN);
+}
+
+fn check_cache(config: Config) {
     let gpu = Gpu::new();
-    let (model, _, _) = overfit(&gpu);
+    let (model, _, _) = overfit(&gpu, config);
     let tokens = [END, 3, 14, 15, 92, 65, 35, 89, 79, 32, 38, 46];
     let full = scores(&gpu, &model, &tokens);
     let mut cache = vec![None; SMALL.layers];
@@ -332,4 +397,45 @@ fn a_saved_model_comes_back_the_same() {
     assert_eq!(evaluate(&gpu, &model, &poems), evaluate(&gpu, &loaded, &poems));
     let read = |weights: &[Tensor]| weights.iter().flat_map(|w| gpu.read(w)).collect::<Vec<f32>>();
     assert_eq!(read(&model.weights), read(&loaded.weights));
+}
+
+/// The rules for cutting text, on the cases where they meet.
+#[test]
+fn text_is_cut_into_pieces() {
+    let cases: [(&str, &[&str]); 7] = [
+        ("Hello world", &["Hello", " world"]),
+        ("你好，世界！", &["你好", "，世界", "！"]),
+        ("a  b", &["a", " ", " b"]),
+        ("I'm 12", &["I", "'m", " ", "1", "2"]),
+        ("x = [1];\n\n  y", &["x", " =", " [", "1", "];\n\n", " ", " y"]),
+        ("a \n\n b  ", &["a", " \n\n", " b", "  "]),
+        ("二〇二六年", &["二", "〇", "二六年"]),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(pieces(text), expected, "{text:?}");
+    }
+}
+
+#[test]
+fn json_reads_what_model_files_use() {
+    let json =
+        Json::parse(r#" {"a": [1, -2.5e3, true, null], "b\n": "\u4f60\ud83d\ude00\"", "c": {}} "#).unwrap();
+    let list = [Json::Number(1.0), Json::Number(-2500.0), Json::Bool(true), Json::Null];
+    assert_eq!(json["a"].list(), list);
+    assert_eq!(json["b\n"].text(), Some("你😀\""));
+    assert_eq!(json["missing"], Json::Null);
+    for broken in ["", "[1", "{\"a\" 1}", "[1] 2", "\"abc", "\"\\u12\""] {
+        assert!(Json::parse(broken).is_err(), "{broken}");
+    }
+}
+
+/// Without the limit to likely tokens, one of the many unlikely ones would turn up.
+#[test]
+fn picking_stays_with_the_likely() {
+    let mut scores = vec![0.0; 1000];
+    (scores[7], scores[42]) = (9.0, 8.0);
+    let mut rng = Rng(1);
+    assert_eq!(pick(&scores, 0.0, &mut rng), 7);
+    let picks: HashSet<u32> = (0..200).map(|_| pick(&scores, 1.0, &mut rng)).collect();
+    assert_eq!(picks, HashSet::from([7, 42]));
 }

@@ -1,0 +1,142 @@
+[
+ {
+  "mistake": "no-rotation",
+  "changed": [
+   {
+    "file": "src/model.rs",
+    "from": "each = tape.rotate(each, turns);",
+    "to": "let _ = turns;"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": "layer.0",
+  "greedy_same": 0,
+  "greedy": 57,
+  "text": "<|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|><|im_start|>malink<|im_start|>malinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalinkmalink"
+ },
+ {
+  "mistake": "neighbours-as-pairs",
+  "changed": [
+   {
+    "file": "src/kernels.metal",
+    "from": "uint col = i % p.width, half_width = p.width / 2, j = col % half_width;",
+    "to": "uint col = i % p.width, half_width = p.width / 2, j = col / 2;"
+   },
+   {
+    "file": "src/kernels.metal",
+    "from": "y[i] = col < half_width ? x[j] * cosine - x[j + half_width] * sine\n                            : x[j] * sine + x[j + half_width] * cosine;",
+    "to": "y[i] = col % 2 == 0 ? x[2 * j] * cosine - x[2 * j + 1] * sine\n                        : x[2 * j] * sine + x[2 * j + 1] * cosine;"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": "layer.0",
+  "greedy_same": 0,
+  "greedy": 57,
+  "text": "\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>\n\n<|im_start|>"
+ },
+ {
+  "mistake": "base-10000",
+  "changed": [
+   {
+    "file": "src/model.rs",
+    "from": "slowest: number(\"rope_theta\")?",
+    "to": "slowest: 10_000.0"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": "layer.0",
+  "greedy_same": 6,
+  "greedy": 57,
+  "text": "“床前明月光”的下一句是：\n\n**“举头望明月，低头思故乡。”**\n\n这首诗出自唐代诗人李白。<|im_end|>"
+ },
+ {
+  "mistake": "cache-forgets-places",
+  "changed": [
+   {
+    "file": "src/model.rs",
+    "from": "angles(tape.gpu, start, chars",
+    "to": "angles(tape.gpu, 0, chars"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": null,
+  "greedy_same": 3,
+  "greedy": 57,
+  "text": "“床前”的下”是”是“床前明月光”是”是”是”月光”是”月光”“”“”“”“”“”“”“”“”“”“”“”“”“”"
+ },
+ {
+  "mistake": "square-keys-on-their-side",
+  "changed": [
+   {
+    "file": "src/model.rs",
+    "from": "let all = tape.matmul(h, next(), open);",
+    "to": "let all = tape.matmul(h, next(), open && heads != key_heads);"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": "layer.0",
+  "greedy_same": 0,
+  "greedy": 57,
+  "text": "preneurpreneurizationpreneurpreneurpreneurpreneurpreneur_recipepreneurextends<typenamepreneurpreneurpreneurpreneurpreneurpreneurpreneurphp($__preneurpreneurlined ../../化进程__':\n Decompiled Decompiled{//_relative_relative_relative searchData_relativepreneur_relativepreneurextends_relative searchDataextends_relative\\Foundationpreneuristics searchData_relative('@/{//extendspreneurinion searchData\\Foundation_relative searchData"
+ },
+ {
+  "mistake": "no-norm-on-questions-and-keys",
+  "changed": [
+   {
+    "file": "src/model.rs",
+    "from": "each = norm(tape, each, Some(next()));",
+    "to": "next();"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": "layer.0",
+  "greedy_same": 0,
+  "greedy": 57,
+  "text": "פקkatairesetertrasERAamationIAL불seinナ็.LENGTHテン️orne주Im量WARDSاحةواتinalityเทة�️وار|وا|laruten[\nучarkan.OR/IP[ ف판람otingbaum']?>`;\nать ....EXITaphยCHA�ront \\да"
+ },
+ {
+  "mistake": "relu-for-silu",
+  "changed": [
+   {
+    "file": "src/model.rs",
+    "from": "let gate = tape.silu(gate);",
+    "to": "let gate = tape.relu(gate);"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": "layer.0",
+  "greedy_same": 0,
+  "greedy": 57,
+  "text": " constraintss ofää AND, name year-fullWD/d emp. .,,iosis, things=,apis,....g analysis,....차...weight-...process 단. �x additional) multiple-multiple contain,...o, analysis**, 의"
+ },
+ {
+  "mistake": "norms-without-weights",
+  "changed": [
+   {
+    "file": "src/model.rs",
+    "from": "weight.map_or(even, |weight| tape.multiply(even, weight))",
+    "to": "{ let _ = weight; even }"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": "layer.0",
+  "greedy_same": null,
+  "greedy": null,
+  "text": null,
+  "stopped": "the comparison stopped before writing: it looks for the norm on the tape by its multiply, which this change removes"
+ },
+ {
+  "mistake": "no-chat-form",
+  "changed": [
+   {
+    "file": "examples/open/main.rs",
+    "from": "write(&gpu, &model, &expected,",
+    "to": "write(&gpu, &model, &words.encode(\"“床前明月光”的下一句是什么？这首诗是谁写的？\"),"
+   }
+  ],
+  "first_point_off_by_more_than_a_thousandth": null,
+  "greedy_same": 7,
+  "greedy": 57,
+  "text": "“床前明月光”出自哪首诗？“床前明月光”是谁写的？“床前明月光”是谁写的？“床前明月光”是谁写的？“床前明月光”是谁写的？“床前明月"
+ },
+ {
+  "mistake": "baseline",
+  "changed": [],
+  "first_point_off_by_more_than_a_thousandth": null,
+  "greedy_same": 57,
+  "greedy": 57,
+  "text": "“床前明月光”是唐代诗人李白的《静夜思》中的名句。下一句是：\n\n**“举头望明月，低头思故乡。”**\n\n这首诗表达了诗人对故乡的思念之情，是千古传诵的名篇。<|im_end|>"
+ }
+]
