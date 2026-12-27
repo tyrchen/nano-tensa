@@ -117,6 +117,8 @@ python3 lessons/08/run.py test blank_1
 1. 登录 <https://www.kaggle.com>,新建一个 Notebook。右边的设置里,Accelerator 选「GPU T4 x2」,打开 Internet(要先验证手机号)。
 2. 后面一样,只是盖掉文件这一步换个办法:新建一格,第一行写 `%%writefile nano-tensa/lessons/08/product.h`,下面贴上你的整个文件,运行。
 
+Colab 上跑通过这条命令。Kaggle 上的步骤是照它的说明写的,我们还没有跑通过一次:排队没有排到。
+
 不想先写?在最后那条命令后面加上 `--features solution`,跑的是参考答案。
 
 它先在 CPU 上测,再在显卡上和普通的循环对答案,最后量你自己的梯子:一分钟左右。先量这块卡的三条上限,再量每一种写法,看各到了上限的百分之几。

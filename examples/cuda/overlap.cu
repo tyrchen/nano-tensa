@@ -126,8 +126,8 @@ template <bool MOVE, bool COMPUTE, bool AHEAD> __global__ void phases(Product p,
 
 struct Energy { double joules, watts, capped; };
 
-// Repeat the work for two seconds and count; then for one more, and ask. `capped` is how often the driver said that it holds the clock down because of
-// the power limit. The library comes with the driver.
+// Repeat the work for two seconds and count; then for one more, and ask. `capped` is how often the driver said that
+// it holds the clock down because of the power limit. The library comes with the driver.
 Energy energy(const std::function<void()>& work) {
     static void* library = dlopen("libnvidia-ml.so.1", RTLD_NOW);
     static nvmlDevice_t device;
