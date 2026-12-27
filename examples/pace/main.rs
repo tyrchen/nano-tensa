@@ -8,11 +8,17 @@
 //! The model is a new one with random weights: the speed does not depend on what the numbers are, and
 //! nothing has to be trained first.
 //!
+//! With the folder of an open model, the same two numbers for that model:
+//!
+//! - writing: read a question (28 tokens for Qwen3-0.6B), then 60 tokens one by one, always the likeliest.
+//! - training: one whole step on one text of 128 tokens.
+//!
+//!   cargo run --release --example pace -- 6 out/qwen3 save
 //!   cargo run --release --example pace -- 3            # show the numbers for episode 3
 //!   cargo run --release --example pace -- 3 save       # and append them to film/pace.json, if they count
 //!   cargo run --release --example pace -- 3 save now   # do not wait for a quiet GPU; mark them provisional
 //!
-//! A provisional row is replaced by the next one of the same episode. A row that counts is never replaced.
+//! A provisional row is replaced by the next one of the same episode and model. A row that counts is never replaced.
 
 #[path = "../limits/chip.rs"]
 #[allow(dead_code)]
@@ -23,17 +29,22 @@ mod idle;
 
 use chip::Chip;
 use idle::Quiet;
+use nano_tensa::chat::page;
 use nano_tensa::data::{END, Rng, Vocab, load_poems};
 use nano_tensa::gpu::Gpu;
 use nano_tensa::model::{CONFIG, Model};
 use nano_tensa::tape::Tape;
 use nano_tensa::train::{AdamW, BATCH, OPENING, SEED, TEMPERATURE, forward_loss, total};
-use nano_tensa::write::sample;
+use nano_tensa::words::Words;
+use nano_tensa::write::{pick, sample, write};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 const CHARACTERS: usize = 60;
 const STEPS: usize = 10;
+/// The open model: one step a round, on one text of this many tokens.
+const TOKENS: usize = 128;
+const QUESTION: &str = "「床前明月光」的下一句是什么?";
 const ROUNDS: usize = 9;
 /// How long to wait for a quiet GPU, for one attempt and altogether.
 const PATIENCE: Duration = Duration::from_secs(120);
@@ -69,18 +80,37 @@ fn train_once(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, poems: &[&Vec<u32
     clock.elapsed().as_secs_f64() / STEPS as f64
 }
 
+/// Seconds to read the question and write 60 tokens, with the engine's own loop.
+fn write_open(gpu: &Gpu, model: &Model, question: &[u32]) -> f64 {
+    let clock = Instant::now();
+    let written = write(gpu, model, question, CHARACTERS, |scores| Some(pick(scores, 0.0, &mut Rng(SEED))));
+    assert_eq!(written.len(), CHARACTERS);
+    clock.elapsed().as_secs_f64()
+}
+
+/// Seconds for one training step on one text.
+fn train_open(gpu: &Gpu, model: &Model, optimizer: &mut AdamW, text: &[u32]) -> f64 {
+    let clock = Instant::now();
+    let mut tape = Tape::new(gpu);
+    let scores = model.forward(&mut tape, &gpu.ids(&text[..TOKENS]), 1, None);
+    let loss = tape.cross_entropy(scores, &gpu.ids(&text[1..=TOKENS]));
+    let seed = tape.value(loss);
+    tape.backward(loss, seed);
+    optimizer.step(&tape, model, 1e-5, TOKENS);
+    assert!(total(gpu, &tape.value(loss)).is_finite());
+    clock.elapsed().as_secs_f64()
+}
+
 fn shell(command: &str) -> String {
     let out = Command::new("sh").args(["-c", command]).output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
-fn main() -> std::io::Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let episode: u32 = args.first().and_then(|a| a.parse().ok()).expect("which episode? for example: -- 3");
-    let (gpu, vocab) = (Gpu::new(), Vocab::load());
-    let poems = load_poems("data/train.txt", &vocab);
-    let batch: Vec<&Vec<u32>> = poems[..BATCH].iter().collect();
-    let opening = vocab.encode(OPENING).unwrap();
+    let folder = args[1..].iter().find(|a| !["save", "now"].contains(&a.as_str()));
+    let gpu = Gpu::new();
     let has = |word: &str| args.iter().any(|a| a == word);
     let patience = if has("now") { Duration::ZERO } else { PATIENCE };
     let chip = Chip::new(Quiet::new(patience, 2 * patience, &[]));
@@ -108,15 +138,39 @@ fn main() -> std::io::Result<()> {
         );
         (middle(&rounds).0, good, json)
     };
-    let model = Model::new(&gpu, CONFIG, SEED);
-    let (writing, writing_good, writing_json) = measure(&mut || write_once(&gpu, &model, &opening));
-    let mut optimizer = AdamW::new(&gpu, &model);
-    let (step, step_good, step_json) = measure(&mut || train_once(&gpu, &model, &mut optimizer, &batch));
+    let (name, what_written, what_trained);
+    let (writing, writing_good, writing_json, step, step_good, step_json);
+    if let Some(folder) = folder {
+        let words = Words::open(&format!("{folder}/tokenizer.json"))?;
+        let model = Model::open(&gpu, folder)?;
+        let question = page(&words, &[("user", QUESTION.to_string())], false);
+        let poems = std::fs::read_to_string("data/train.txt")?;
+        let text = words.encode(&poems.lines().take(8).collect::<Vec<_>>().join("\n"));
+        name = "Qwen/Qwen3-0.6B";
+        what_written = format!("\"question_tokens\":{},\"characters\":{CHARACTERS}", question.len());
+        what_trained = format!("\"texts\":1,\"tokens_each\":{TOKENS},\"steps_per_round\":1");
+        (writing, writing_good, writing_json) = measure(&mut || write_open(&gpu, &model, &question));
+        let mut optimizer = AdamW::new(&gpu, &model);
+        (step, step_good, step_json) = measure(&mut || train_open(&gpu, &model, &mut optimizer, &text));
+    } else {
+        let vocab = Vocab::load();
+        let poems = load_poems("data/train.txt", &vocab);
+        let batch: Vec<&Vec<u32>> = poems[..BATCH].iter().collect();
+        let opening = vocab.encode(OPENING)?;
+        let model = Model::new(&gpu, CONFIG, SEED);
+        name = "nano-tensa";
+        what_written = format!("\"characters\":{CHARACTERS}");
+        what_trained =
+            format!("\"poems\":{BATCH},\"characters_each\":{},\"steps_per_round\":{STEPS}", CONFIG.context);
+        (writing, writing_good, writing_json) = measure(&mut || write_once(&gpu, &model, &opening));
+        let mut optimizer = AdamW::new(&gpu, &model);
+        (step, step_good, step_json) = measure(&mut || train_once(&gpu, &model, &mut optimizer, &batch));
+    }
 
     let speed = CHARACTERS as f64 / writing;
     let provisional = !(writing_good && step_good);
     println!(
-        "第 {episode} 集  每秒写 {speed:.0} 个字  训练一步 {:.1} 毫秒{}",
+        "第 {episode} 集  {name}  每秒写 {speed:.1} 个  训练一步 {:.1} 毫秒{}",
         step * 1e3,
         if provisional {
             "  (暂定:GPU 不空闲、不在正常速度,或几轮之间差得太多)"
@@ -125,14 +179,13 @@ fn main() -> std::io::Result<()> {
         }
     );
     let row = format!(
-        "{{\"episode\":{episode},\"date\":{:?},\"commit\":{:?},\"machine\":{:?},\"macos\":{:?},\"power\":{:?},\"provisional\":{provisional},\n\"characters_per_second\":{speed:.1},\"training_step_ms\":{:.2},\n\"writing\":{{\"characters\":{CHARACTERS},{writing_json}}},\n\"training\":{{\"poems\":{BATCH},\"characters_each\":{},\"steps_per_round\":{STEPS},{step_json}}}}}",
+        "{{\"episode\":{episode},\"model\":\"{name}\",\"date\":{:?},\"commit\":{:?},\"machine\":{:?},\"macos\":{:?},\"power\":{:?},\"provisional\":{provisional},\n\"characters_per_second\":{speed:.1},\"training_step_ms\":{:.2},\n\"writing\":{{{what_written},{writing_json}}},\n\"training\":{{{what_trained},{step_json}}}}}",
         shell("date '+%Y-%m-%d %H:%M'"),
         shell("git describe --always --dirty"),
         gpu.name(),
         shell("sw_vers -productVersion"),
-        shell("pmset -g batt | tr '\\n\\t' '  '"),
+        shell("pmset -g batt | tr '\\n\\t' '  ' | sed 's/ (id=[0-9]*)//'"),
         step * 1e3,
-        CONFIG.context,
     );
     println!("{row}");
     if has("save") && provisional && !has("now") {
@@ -145,7 +198,14 @@ fn main() -> std::io::Result<()> {
         let old = old.trim().trim_start_matches('[').trim_end_matches(']').trim();
         let mut rows: Vec<&str> = old.split(",\n\n").filter(|row| !row.is_empty()).collect();
         let ours = format!("{{\"episode\":{episode},");
-        rows.retain(|old| !(old.starts_with(&ours) && old.contains("\"provisional\":true")));
+        // The oldest rows do not name their model: it was the small one.
+        let same_model = |old: &str| {
+            old.contains(&format!("\"model\":\"{name}\""))
+                || (folder.is_none() && !old.contains("\"model\":"))
+        };
+        rows.retain(|old| {
+            !(old.starts_with(&ours) && same_model(old) && old.contains("\"provisional\":true"))
+        });
         rows.push(&row);
         std::fs::write(FILE, format!("[\n{}\n]\n", rows.join(",\n\n")))?;
         println!("-> {FILE}");

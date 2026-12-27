@@ -1,0 +1,499 @@
+//! Where does the time go? film/count.json says how fast Qwen3-0.6B cannot be beaten on this chip. Here
+//! our own engine runs it, and the distance is taken apart by changing one thing at a time.
+//!
+//!   cargo run --release --example gap -- <model folder>        # wait for a quiet GPU
+//!   cargo run --release --example gap -- <model folder> now    # do not wait; everything is provisional
+//!
+//! Needs film/count.json made with measured limits. The model takes 2.4 GB. Writes film/gap.json.
+//!
+//! 1. The commands of one token, as the engine really sends them, are compared with the ones on paper.
+//! 2. The time of one token with more and more others already there: the GPU's own clock and the clock on
+//!    the wall.
+//! 3. The recorded commands are sent again: all together, one kind alone, all but one kind. The memory is
+//!    the engine's own.
+//! 4. The product with the weights, with one line changed.
+//!
+//! src/ stays as it is. What a change would bring is only reported.
+
+#[path = "../limits/chip.rs"]
+#[allow(dead_code)]
+mod chip;
+#[path = "../limits/idle.rs"]
+#[allow(dead_code)]
+mod idle;
+#[path = "../count/model.rs"]
+#[allow(dead_code)]
+mod model;
+#[path = "../count/paper.rs"]
+#[allow(dead_code)]
+mod paper;
+mod replay;
+#[path = "../count/spy.rs"]
+mod spy;
+
+use chip::Chip;
+use idle::{Note, Quiet};
+use model::{Shape, Work};
+use nano_tensa::data::Rng;
+use nano_tensa::gpu::Gpu;
+use nano_tensa::json::Json;
+use nano_tensa::model::{Cache, Model};
+use nano_tensa::tape::Tape;
+use nano_tensa::words::Words;
+use nano_tensa::write::{pick, write};
+use paper::{Command, Numbers};
+use replay::{CHANGES, Replay, Send, result};
+use spy::{Seen, Spy, compare};
+use std::error::Error;
+use std::process::Command as Program;
+use std::time::{Duration, Instant};
+
+/// How many tokens are there already.
+const LENGTHS: [usize; 7] = [32, 64, 128, 256, 512, 1024, 2048];
+/// For these the time is taken apart.
+const APART: [usize; 2] = [64, 1024];
+const WARM_UP: usize = 2;
+const ROUNDS: usize = 9;
+const PATIENCE: [Duration; 2] = [Duration::from_secs(60), Duration::from_secs(15 * 60)];
+/// See examples/limits: what `Chip::pace` says when this chip runs freely.
+const USUAL_PACE: f64 = 6970.0;
+
+/// Where the time of one token goes, in milliseconds.
+#[derive(Clone, Copy, Default)]
+struct Spans {
+    wall: f64,
+    /// The GPU's own clock.
+    gpu: f64,
+    /// The CPU walks through the model and queues the commands.
+    queue: f64,
+    /// From sending the commands until the CPU goes on.
+    wait: f64,
+    copy: f64,
+    pick: f64,
+    clean: f64,
+}
+
+/// What the engine does after a token.
+#[derive(Clone, Copy)]
+struct Habits {
+    /// Give the memory back to the system, as `write` does.
+    tidy: bool,
+    /// Copy the scores to the CPU and choose from them.
+    read: bool,
+}
+
+const AS_IT_IS: Habits = Habits { tidy: true, read: true };
+
+/// One round of the loop in `write`, but always after the same tokens.
+fn one_token(gpu: &Gpu, model: &Model, cache: &Cache, token: u32, habits: Habits) -> Spans {
+    let mut cache = cache.clone(); // names for the same memory, not a copy of it
+    gpu.wait();
+    gpu.seconds.set(0.0);
+    let clock = Instant::now();
+    let at = || clock.elapsed().as_secs_f64() * 1e3;
+    let mut tape = Tape::new(gpu);
+    let scores = model.forward(&mut tape, &gpu.ids(&[token]), 1, Some(&mut cache));
+    let queued = at();
+    gpu.wait();
+    let done = at();
+    let (mut copied, mut picked) = (done, done);
+    if habits.read {
+        let scores = gpu.read(&tape.value(scores));
+        copied = at();
+        std::hint::black_box(pick(&scores, 0.0, &mut Rng(0)));
+        picked = at();
+    }
+    drop(tape);
+    drop(cache);
+    if habits.tidy {
+        gpu.tidy();
+    }
+    let wall = at();
+    Spans {
+        wall,
+        gpu: gpu.seconds.get() * 1e3,
+        queue: queued,
+        wait: done - queued,
+        copy: copied - done,
+        pick: picked - copied,
+        clean: wall - picked,
+    }
+}
+
+/// Warm up, then run in one quiet moment. The middle run by `key` counts, whole: its parts belong together.
+struct Bench {
+    chip: Chip,
+    provisional: std::cell::Cell<bool>,
+}
+
+impl Bench {
+    fn runs<T: Clone>(&self, key: impl Fn(&T) -> f64, mut work: impl FnMut() -> T) -> (T, String) {
+        let fit = || self.chip.pace() > 0.98 * USUAL_PACE;
+        let rounds = || (0..WARM_UP + ROUNDS).map(|_| work()).skip(WARM_UP).collect::<Vec<T>>();
+        let sort = |rounds: &[T]| {
+            let mut sorted = rounds.to_vec();
+            sorted.sort_by(|a, b| key(a).total_cmp(&key(b)));
+            sorted
+        };
+        let steady = |rounds: &Vec<T>| {
+            let sorted = sort(rounds);
+            key(&sorted[ROUNDS / 2]) < 1.05 * key(&sorted[0])
+        };
+        let (rounds, note) = self.chip.quiet.moment(fit, rounds, steady);
+        let Note { others: [before, during, after], attempts, disturbed, fit, steady } = note;
+        self.provisional.set(self.provisional.get() || disturbed || !fit);
+        let all: Vec<String> = rounds.iter().map(|r| format!("{:.4}", key(r))).collect();
+        let json = format!(
+            "\"runs_ms\":[{}],\"others_percent\":[{before:.2},{during:.2},{after:.2}],\"attempts\":{attempts},\"provisional\":{},\"steady\":{steady}",
+            all.join(","),
+            disturbed || !fit
+        );
+        (sort(&rounds)[ROUNDS / 2].clone(), json)
+    }
+
+    fn milliseconds(&self, mut work: impl FnMut() -> f64) -> (f64, String) {
+        self.runs(|&ms| ms, || work() * 1e3)
+    }
+}
+
+/// The kinds the time is divided into, and the episode that takes each one on.
+const KINDS: [(&str, &str, u32); 7] = [
+    ("weights", "层里的权重乘法", 7),
+    ("table", "和整张词表比对", 7),
+    ("compare", "注意力:q 比 k", 10),
+    ("softmax", "注意力:softmax", 10),
+    ("mix", "注意力:混合 v", 10),
+    ("cache", "缓存:抄旧的,添新的", 10),
+    ("small", "其余的小计算", 11),
+];
+
+fn kind(command: &Command, shape: &Shape, past: usize) -> &'static str {
+    match command.kernel {
+        "matmul" | "matmul_tiled" => match command.grid {
+            [cols, _, 1] if cols == shape.vocab => "table",
+            [_, _, 1] => "weights",
+            [cols, _, _] if cols == past + 1 => "compare",
+            _ => "mix",
+        },
+        "softmax" => "softmax",
+        "stack_rows" => "cache",
+        _ => "small",
+    }
+}
+
+fn shell(command: &str) -> String {
+    let out = Program::new("sh").args(["-c", command]).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let folder = std::env::args().nth(1).ok_or("which model folder?")?;
+    let now = std::env::args().any(|word| word == "now");
+    let [patience, together] = if now { [Duration::ZERO; 2] } else { PATIENCE };
+    let bench = Bench { chip: Chip::new(Quiet::new(patience, together, &[])), provisional: now.into() };
+
+    // The envelope: written before anything runs.
+    let sealed = Json::parse(&std::fs::read_to_string("film/count.json")?)?;
+    let limits = &sealed["limits"];
+    assert_eq!(limits["provisional"], Json::Bool(false), "film/count.json was made with provisional limits");
+    let speed = limits["gigabytes_per_second"].number().ok_or("no limit")? * 1e9;
+    let operations = limits["gflops"].number().ok_or("no limit")? * 1e9;
+
+    // As the engine keeps it: every number in 32 bits.
+    let config = format!("{folder}/config.json");
+    let shape = Shape { numbers: Numbers::Fp32, ..model::load(&config)? };
+    let on_paper = |past| shape.run(Work { batch: 1, chars: 1, past, train: false });
+    let floor = |past| {
+        let work = Work { batch: 1, chars: 1, past, train: false };
+        let paper = on_paper(past);
+        let multiplications: usize = paper.commands.iter().map(|c| c.multiplications).sum();
+        let bytes = shape.floor_bytes(work, paper.weight_bytes());
+        (2.0 * multiplications as f64 / operations).max(bytes as f64 / speed) * 1e3
+    };
+
+    let words = Words::open(&format!("{folder}/tokenizer.json"))?;
+    let poems = std::fs::read_to_string("data/train.txt")?;
+    let mut text: Vec<u32> = vec![];
+    for poem in poems.lines() {
+        text.extend(words.encode(&format!("{poem}\n")));
+        if text.len() > LENGTHS[LENGTHS.len() - 1] {
+            break;
+        }
+    }
+    let gpu = Gpu::new();
+    let spy = Spy::new(&gpu);
+    let empty = gpu.memory();
+    let model = Model::open(&gpu, &folder)?;
+    gpu.tidy();
+    let weights: usize = model.weights.iter().map(|w| 4 * w.len()).sum();
+    let (held, paper) = (gpu.memory() - empty, on_paper(0).weight_bytes());
+    println!("权重:纸上 {paper} 字节,引擎里 {weights} 字节,GPU 上多占 {held} 字节");
+    assert_eq!(paper, weights, "the engine holds other weights than we counted");
+    let on_disk = model::bytes_on_disk(&config, shape.tied)?;
+    assert_eq!(paper, 2 * on_disk, "the file holds BF16, half of FP32");
+
+    let (mut lengths, mut parts, mut checks) = (vec![], vec![], vec![]);
+    let mut changes = String::new();
+    let mut habits = String::new();
+    let mut cache: Cache = vec![None; shape.layers];
+    let mut there = 0;
+    for past in LENGTHS {
+        // Read the poems up to here, a piece at a time: the scores of every place would be too much.
+        while there < past {
+            let piece = (past - there).min(64);
+            let ids = gpu.ids(&text[there..there + piece]);
+            model.forward(&mut Tape::new(&gpu), &ids, 1, Some(&mut cache));
+            gpu.wait();
+            gpu.tidy();
+            there += piece;
+        }
+        let token = text[past];
+
+        // Is the paper right?
+        let paper = on_paper(past);
+        let mut new_cache = cache.clone();
+        let mut tape = Tape::new(&gpu);
+        let seen = spy.watch_and_hold(|| {
+            model.forward(&mut tape, &gpu.ids(&[token]), 1, Some(&mut new_cache));
+            gpu.wait();
+        });
+        let products = compare(&paper.commands, &seen);
+        checks.push(format!(
+            r#"{{"already_there":{past},"commands_on_paper":{},"commands_sent":{},"matmul_multiplications_sent":{products},"identical":true}}"#,
+            paper.commands.len(),
+            seen.len()
+        ));
+
+        let (spans, note) =
+            bench.runs(|s: &Spans| s.wall, || one_token(&gpu, &model, &cache, token, AS_IT_IS));
+        let most = 1e3 / floor(past);
+        println!(
+            "前面 {past:>4} 个:{:.2} 毫秒,其中 GPU {:.2};每秒 {:.1} 个,不可能超过 {most:.1} 个",
+            spans.wall,
+            spans.gpu,
+            1e3 / spans.wall
+        );
+        lengths.push(format!(
+            "{{\"already_there\":{past},\"at_least_ms\":{:.4},\"cannot_exceed_per_second\":{most:.2},\"wall_ms\":{:.4},\"gpu_ms\":{:.4},\"tokens_per_second\":{:.2},\"share_of_ceiling\":{:.4},\"queue_ms\":{:.4},\"wait_ms\":{:.4},\"copy_ms\":{:.4},\"pick_ms\":{:.4},\"clean_ms\":{:.4},{note}}}",
+            floor(past), spans.wall, spans.gpu, 1e3 / spans.wall, 1e3 / spans.wall / most,
+            spans.queue, spans.wait, spans.copy, spans.pick, spans.clean
+        ));
+        if APART.contains(&past) {
+            let replay = Replay::new(&bench.chip, &seen);
+            let named: Vec<&str> = paper.commands.iter().map(|c| kind(c, &shape, past)).collect();
+            parts.push(apart(&bench, &replay, &paper.commands, &seen, &named, &spans, floor(past), speed));
+            if past == APART[0] {
+                changes = change(&bench, &replay, &paper.commands, &seen, &named);
+            }
+        }
+        drop(tape);
+        drop(seen);
+        gpu.tidy();
+        if past == APART[1] {
+            habits = habit(&bench, &gpu, &model, &cache, token);
+        }
+    }
+
+    // The loop of the engine itself, as the user meets it.
+    let mut loops = vec![];
+    for past in APART {
+        let count = 32;
+        let (ms, note) = bench.milliseconds(|| {
+            let mut clock = None;
+            write(&gpu, &model, &text[..past], count + 1, |scores| {
+                clock.get_or_insert_with(Instant::now);
+                Some(pick(scores, 0.0, &mut Rng(0)))
+            });
+            clock.unwrap().elapsed().as_secs_f64() / count as f64
+        });
+        println!("write:前面 {past} 个,再写 {count} 个,每个 {ms:.2} 毫秒");
+        loops.push(format!(
+            "{{\"already_there\":{past},\"written\":{count},\"ms_per_token\":{ms:.4},\"tokens_per_second\":{:.2},{note}}}",
+            1e3 / ms
+        ));
+    }
+
+    let provisional = bench.provisional.get();
+    let json = format!(
+        "{{\"date\":{:?},\"machine\":{:?},\"macos\":{:?},\"power\":{:?},\"model\":\"Qwen/Qwen3-0.6B\",\"numbers\":\"FP32\",\"provisional\":{provisional},\n\
+         \"weight_bytes_on_paper\":{paper},\"weight_bytes_in_the_engine\":{weights},\"weight_bytes_on_disk_bf16\":{on_disk},\n\
+         \"check\":[\n{}\n],\n\"one_token\":[\n{}\n],\n\"the_loop_of_the_engine\":[\n{}\n],\n\"apart\":[\n{}\n],\n\"habits\":{habits},\n\"changes\":{changes}}}\n",
+        shell("date '+%Y-%m-%d %H:%M'"),
+        gpu.name(),
+        shell("sw_vers -productVersion"),
+        shell("pmset -g batt | tr '\\n\\t' '  ' | sed 's/ (id=[0-9]*)//'"),
+        checks.join(",\n"),
+        lengths.join(",\n"),
+        loops.join(",\n"),
+        parts.join(",\n"),
+        paper = on_paper(0).weight_bytes(),
+    );
+    std::fs::write("film/gap.json", json)?;
+    println!("-> film/gap.json{}", if provisional { "  (暂定)" } else { "" });
+    Ok(())
+}
+
+/// From the ceiling to the clock on the wall. Every line but one is measured; the one is what is left.
+#[allow(clippy::too_many_arguments)]
+fn apart(
+    bench: &Bench,
+    replay: &Replay,
+    paper: &[Command],
+    seen: &[Seen],
+    named: &[&str],
+    spans: &Spans,
+    floor: f64,
+    speed: f64,
+) -> String {
+    let pick = |wanted: &dyn Fn(&str) -> bool| -> Vec<Send> {
+        seen.iter().zip(named).filter(|(_, name)| wanted(name)).map(|(seen, _)| seen.into()).collect()
+    };
+    let time = |commands: Vec<Send>| bench.milliseconds(|| replay.run(&commands));
+    let (whole, whole_note) = time(pick(&|_| true));
+    let mut steps = vec![("ceiling", "上限:躲不掉的字节 ÷ 搬运速度".to_string(), 0, floor)];
+    let (mut rows, mut together, mut floors) = (vec![], 0.0, 0.0);
+    println!("  {:<10} {:>4} {:>9} {:>9} {:>9} {:>9}", "", "条", "单独", "拿掉", "GB/s", "GFLOPS");
+    for (name, title, episode) in KINDS {
+        let (alone, alone_note) = time(pick(&|other| other == name));
+        let (rest, rest_note) = time(pick(&|other| other != name));
+        let of_it = || paper.iter().zip(named).filter(|(_, other)| **other == name).map(|(c, _)| c);
+        let sum = |part: fn(&Command) -> usize| of_it().map(part).sum::<usize>() as f64;
+        let (reads, writes, products) = (sum(|c| c.reads), sum(|c| c.writes), sum(|c| c.multiplications));
+        let threads = of_it().map(|c| c.grid.iter().product::<usize>());
+        let (fewest, most) = (threads.clone().min().unwrap(), threads.max().unwrap());
+        // The part of the ceiling that belongs to this kind: weights, keys and values, but no results in between.
+        let must = match name {
+            "weights" | "table" | "compare" | "mix" => sum(|c| c.buffers[1]),
+            "small" => of_it()
+                .filter(|c| c.kernel == "multiply" && c.buffers[1] < 4 * 2048)
+                .map(|c| c.buffers[1])
+                .sum::<usize>() as f64,
+            _ => 0.0,
+        } / speed
+            * 1e3;
+        floors += must;
+        together += alone;
+        steps.push((name, title.to_string(), episode, alone - must));
+        println!(
+            "  {name:<10} {:>4} {alone:>9.3} {:>9.3} {:>9.1} {:>9.1}",
+            of_it().count(),
+            whole - rest,
+            (reads + writes) / alone / 1e6,
+            2.0 * products / alone / 1e6
+        );
+        rows.push(format!(
+            "{{\"kind\":\"{name}\",\"commands\":{},\"threads_fewest\":{fewest},\"threads_most\":{most},\"alone_ms\":{alone:.4},\"whole_minus_the_rest_ms\":{:.4},\"at_least_ms\":{must:.4},\"bytes_read\":{reads},\"bytes_written\":{writes},\"multiplications\":{products},\"gigabytes_per_second\":{:.2},\"gflops\":{:.2},\n \"alone\":{{{alone_note}}},\"rest\":{{{rest_note}}}}}",
+            of_it().count(), whole - rest, (reads + writes) / alone / 1e6, 2.0 * products / alone / 1e6
+        ));
+    }
+    println!("  全部重放 {whole:.3},各类单独相加 {together:.3},上限的各份相加 {floors:.4}(应为 {floor:.4})");
+    steps.push((
+        "together",
+        "合在一起跑,和单独相加的差(说不清)".into(),
+        0,
+        whole - together - (floor - floors),
+    ));
+    steps.push(("fresh", "引擎里每个 token 都用新内存,GPU 多花的".into(), 12, spans.gpu - whole));
+    steps.push(("queue", "CPU 排命令,GPU 闲着".into(), 12, spans.queue));
+    steps.push(("handover", "交给 GPU、等它回话(说不清的余数)".into(), 12, spans.wait - spans.gpu));
+    steps.push(("copy", "把分数抄回 CPU".into(), 12, spans.copy));
+    steps.push(("pick", "挑一个 token".into(), 12, spans.pick));
+    steps.push(("clean", "清内存池".into(), 12, spans.clean));
+    let sum: f64 = steps.iter().map(|step| step.3).sum();
+    let mut lines = vec![];
+    for (name, title, episode, ms) in &steps {
+        println!(
+            "  {ms:>9.3} 毫秒  {title}{}",
+            if *episode > 0 { format!("(第 {episode} 集)") } else { String::new() }
+        );
+        lines.push(format!(
+            "{{\"step\":\"{name}\",\"title\":\"{title}\",\"episode\":{episode},\"ms\":{ms:.4}}}"
+        ));
+    }
+    println!("  {sum:>9.3} 毫秒  合计;实测 {:.3}", spans.wall);
+    format!(
+        "{{\"already_there\":{},\"wall_ms\":{:.4},\"sum_ms\":{sum:.4},\"replay_ms\":{whole:.4},\"replay\":{{{whole_note}}},\n\"steps\":[\n{}\n],\n\"kinds\":[\n{}\n]}}",
+        paper.iter().find(|c| c.kernel == "stack_rows").map_or(0, |c| c.grid[1] - 1),
+        spans.wall,
+        lines.join(",\n"),
+        rows.join(",\n")
+    )
+}
+
+/// The products with the weights again, with one thing changed: a line of the kernel, or the threadgroup.
+fn change(bench: &Bench, replay: &Replay, paper: &[Command], seen: &[Seen], named: &[&str]) -> String {
+    let weights = |name: &str| ["weights", "table"].contains(&name);
+    let ours = || seen.iter().zip(named).filter(|(_, name)| weights(name)).map(|(seen, _)| seen);
+    let bytes: usize =
+        paper.iter().zip(named).filter(|(_, name)| weights(name)).map(|(c, _)| c.buffers[1]).sum();
+    let mut rows = vec![];
+    let mut row = |what: &str, group: usize, (ms, note): (f64, String), extra: String| {
+        println!("  {what:<13} 每组 {group:>4}:{ms:>8.3} 毫秒,每秒读 {:.1} GB", bytes as f64 / ms / 1e6);
+        rows.push(format!(
+            "{{\"kernel\":\"{what}\",\"threadgroup\":{group},\"ms\":{ms:.4},\"gigabytes_per_second\":{:.2},{extra}{note}}}",
+            bytes as f64 / ms / 1e6
+        ));
+    };
+    for group in [32, 64, 256, 1024] {
+        let commands: Vec<Send> =
+            ours().map(|seen| Send { seen, kernel: seen.kernel, group: [group, 1, 1] }).collect();
+        row("matmul", group, bench.milliseconds(|| replay.run(&commands)), String::new());
+    }
+    // The numbers must stay the same, except where nothing is multiplied.
+    let last = ours().next_back().unwrap();
+    replay.run(&[last.into()]);
+    let right = result(last);
+    for kernel in CHANGES {
+        let commands: Vec<Send> = ours().map(|seen| Send { kernel, ..seen.into() }).collect();
+        let time = bench.milliseconds(|| replay.run(&commands));
+        let mut extra = String::new();
+        // What would the whole token take? Everything else stays the engine's.
+        let whole: Vec<Send> = seen
+            .iter()
+            .zip(named)
+            .map(|(seen, name)| if weights(name) { Send { kernel, ..seen.into() } } else { seen.into() })
+            .collect();
+        if kernel != "only_read" {
+            replay.run(&whole);
+            replay.run(&[last.into()]);
+            replay.run(&[Send { kernel, ..last.into() }]);
+            let largest = right.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+            let difference =
+                result(last).iter().zip(&right).fold(0.0f32, |most, (x, y)| most.max((x - y).abs()));
+            assert!(
+                difference < 1e-3 * largest,
+                "{kernel} computes something else: {difference} of {largest}"
+            );
+            let (ms, _) = bench.milliseconds(|| replay.run(&whole));
+            extra = format!(
+                "\"largest_difference\":{difference:e},\"largest_number\":{largest:e},\"whole_token_gpu_ms\":{ms:.4},"
+            );
+            println!(
+                "  {kernel}:整个 token 的 GPU 时间会是 {ms:.3} 毫秒,分数最多差 {difference:e}(最大的分数 {largest:.1})"
+            );
+        }
+        row(kernel, 32, time, extra);
+    }
+    format!("{{\"weight_bytes\":{bytes},\"rows\":[\n{}\n]}}", rows.join(",\n"))
+}
+
+/// What the engine does around the GPU's work, one habit at a time.
+fn habit(bench: &Bench, gpu: &Gpu, model: &Model, cache: &Cache, token: u32) -> String {
+    let mut rows = vec![];
+    for (name, habits) in [
+        ("as_it_is", AS_IT_IS),
+        ("keeps_the_pool", Habits { tidy: false, ..AS_IT_IS }),
+        ("does_not_read_back", Habits { read: false, ..AS_IT_IS }),
+        ("neither", Habits { tidy: false, read: false }),
+    ] {
+        gpu.tidy();
+        let (s, note) = bench.runs(|s: &Spans| s.wall, || one_token(gpu, model, cache, token, habits));
+        println!("  {name:<20} {:.3} 毫秒,其中 GPU {:.3}", s.wall, s.gpu);
+        rows.push(format!(
+            "{{\"habit\":\"{name}\",\"wall_ms\":{:.4},\"gpu_ms\":{:.4},\"queue_ms\":{:.4},\"wait_ms\":{:.4},\"copy_ms\":{:.4},\"pick_ms\":{:.4},\"clean_ms\":{:.4},{note}}}",
+            s.wall, s.gpu, s.queue, s.wait, s.copy, s.pick, s.clean
+        ));
+    }
+    gpu.tidy();
+    format!("{{\"already_there\":{},\"rows\":[\n{}\n]}}", APART[1], rows.join(",\n"))
+}
