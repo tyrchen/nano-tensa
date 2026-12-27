@@ -13,7 +13,7 @@ import argparse, datetime, glob, hashlib, json, os, re, shutil, subprocess, sys,
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
-PROGRAMS = ["limits", "matmul", "matvec", "attention", "fuse", "replay"]
+PROGRAMS = ["limits", "matmul", "choose", "overlap", "matvec", "attention", "fuse", "replay"]
 
 # What NVIDIA publishes, without sparsity. TFLOPS for half precision on the Tensor Cores and for single
 # precision, GB/s for the memory. The L4 page prints its Tensor Core figure with sparsity (242) and says that
@@ -99,7 +99,8 @@ def main():
     failed = []
     for name in options.only or PROGRAMS:
         source = next(p for p in (f"{HERE}/{name}.cu", f"{HERE}/{name}.cpp") if os.path.exists(p))
-        flags = ["-O3", "-std=c++17", f"-arch=sm_{sm}", f"-DSM={sm}"]
+        # product.h uses the small products of Turing on every card.
+        flags = ["-O3", "-std=c++17", f"-arch=sm_{sm}", f"-DSM={75 if name in ('choose', 'overlap') else sm}", f"-I{HERE}"]
         libraries = []
         if name == "fuse":
             # The driver's own library is often installed without the plain name that the linker looks for.

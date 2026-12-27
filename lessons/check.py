@@ -4,6 +4,7 @@
     python3 lessons/check.py [02 ...]        every lesson, or the ones named
     python3 lessons/check.py --record 02     write expected.jsonl again from the engine
     python3 lessons/check.py --show 04       print what the program says: blanks empty, weak checks, answer
+    python3 lessons/check.py --card 08       which mistakes does a real NVIDIA card notice? Writes film/cuda/
 
 For each lesson:
 1. outside its blanks, every start file is still the same text as the engine's own file;
@@ -30,6 +31,10 @@ BLANK = re.compile(r"[ \t]*// >>> .*?// <<<\n", re.S)
 
 def cargo(verb, lesson, *more, root=ROOT, quiet=False):
     command = ["cargo", verb, *["--quiet"] * quiet, "--release", "--example", f"lesson-{lesson}", *more]
+    # Lesson 8 is CUDA C++. It has a program of its own that understands the same words.
+    own = root / "lessons" / lesson / "run.py"
+    if own.exists():
+        command = [sys.executable, str(own), verb, *more]
     # The spoiled copy has a target folder of its own: cargo takes it for the same package,
     # and in a shared folder the next build of the real files could be a spoiled one.
     where = {} if root == ROOT else {"CARGO_TARGET_DIR": str(ROOT / "out/lesson-check-target")}
@@ -139,9 +144,30 @@ def check(lesson):
     shutil.rmtree(ROOT / "out/lesson-check", ignore_errors=True)
 
 
+def card(lesson):
+    """The mistakes of wrong.json on a real card: does the check there notice them? The tests on the CPU all do."""
+    name = subprocess.run(["nvidia-smi", "-i", "0", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True)
+    short = re.sub(r"[^a-z0-9]+", "-", re.sub(r"nvidia|tesla", "", name.stdout.lower())).strip("-")
+    code, output = cargo("check", lesson, "--features", "solution")
+    if code:
+        sys.exit(f"the solution fails on the card:\n{output}")
+    rows = []
+    for wrong in json.loads((ROOT / "lessons" / lesson / "wrong.json").read_text())["wrong"]:
+        code, output = cargo("check", lesson, "--features", "solution", root=spoil(wrong))
+        if "编译不过" in output:
+            sys.exit(f"{wrong['name']}: does not compile\n{output[-3000:]}")
+        rows.append({"mistake": wrong["name"], "noticed_on_the_card": code != 0, "wrong_checks": len(re.findall("^WRONG ", output, re.M)),
+                     "right_checks": len(re.findall("^right ", output, re.M)), "stopped": re.findall(r"^\S+:\d+: .*", output, re.M)})
+        print(rows[-1], flush=True)
+    lines = ",\n".join("  " + json.dumps(row) for row in rows)
+    path = ROOT / "film/cuda" / short / "mistakes.json"
+    path.write_text(f'{{\n "card": {json.dumps(name.stdout.strip())},\n "result": [\n{lines}\n ]\n}}\n')
+    shutil.rmtree(ROOT / "out/lesson-check", ignore_errors=True)
+
+
 if __name__ == "__main__":
     words = sys.argv[1:]
-    work = record if "--record" in words else show if "--show" in words else check
+    work = record if "--record" in words else show if "--show" in words else card if "--card" in words else check
     lessons = [w for w in words if not w.startswith("--")] or sorted(p.name for p in (ROOT / "lessons").iterdir() if p.is_dir())
     for lesson in lessons:
         work(lesson)

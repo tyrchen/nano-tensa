@@ -1,0 +1,141 @@
+{
+ "start_files": {
+  "product.h": "examples/cuda/product.h"
+ },
+ "wrong": [
+  {
+   "name": "nobody waits until the tile is complete",
+   "file": "examples/cuda/product.h",
+   "right": "        __syncthreads();\n#pragma unroll\n        for (int i = 0; i < T; i++)",
+   "wrong": "#pragma unroll\n        for (int i = 0; i < T; i++)",
+   "caught_by": "blank_1_many_tiles"
+  },
+  {
+   "name": "the next tile is written over this one before all have used it",
+   "file": "examples/cuda/product.h",
+   "right": "sum += A[y][i] * B[i][x];\n        __syncthreads();",
+   "wrong": "sum += A[y][i] * B[i][x];",
+   "caught_by": "blank_1_many_tiles"
+  },
+  {
+   "name": "A and B change places in the tile",
+   "file": "examples/cuda/product.h",
+   "right": "sum += A[y][i] * B[i][x];",
+   "wrong": "sum += B[y][i] * A[i][x];",
+   "caught_by": "blank_1_one_tile_by_hand"
+  },
+  {
+   "name": "no spare room: right numbers, but eight rows queue for one bank",
+   "file": "examples/cuda/product.h",
+   "right": "LINE_A = DEPTH + 8, LINE_B = COLS + 8;\n#endif",
+   "wrong": "LINE_A = DEPTH, LINE_B = COLS;\n#endif",
+   "caught_by": "blank_2_eight_rows_eight_places"
+  },
+  {
+   "name": "spare room of 128 bytes in all: the same bank again",
+   "file": "examples/cuda/product.h",
+   "right": "LINE_A = DEPTH + 8, LINE_B = COLS + 8;\n#endif",
+   "wrong": "LINE_A = DEPTH + 32, LINE_B = COLS + 64;\n#endif",
+   "caught_by": "blank_2_eight_rows_eight_places"
+  },
+  {
+   "name": "spare room of 8 bytes, but ldmatrix wants multiples of 16",
+   "file": "examples/cuda/product.h",
+   "right": "LINE_A = DEPTH + 8, LINE_B = COLS + 8;\n#endif",
+   "wrong": "LINE_A = DEPTH + 4, LINE_B = COLS + 4;\n#endif",
+   "caught_by": "blank_2_eight_rows_eight_places"
+  },
+  {
+   "name": "B begins where A would end without spare room",
+   "file": "examples/cuda/product.h",
+   "right": "(uint4*)(tile + ROWS * LINE_A +",
+   "wrong": "(uint4*)(tile + ROWS * DEPTH +",
+   "caught_by": "blank_2_every_number_has_a_place"
+  },
+  {
+   "name": "the rows of B are laid down as far apart as those of A",
+   "file": "examples/cuda/product.h",
+   "right": "i / (COLS / 8) * LINE_B",
+   "wrong": "i / (COLS / 8) * LINE_A",
+   "caught_by": "blank_2_every_number_has_a_place"
+  },
+  {
+   "name": "B is not turned over on its way into the registers",
+   "file": "examples/cuda/product.h",
+   "right": "ldmatrix<true>",
+   "wrong": "ldmatrix<false>",
+   "caught_by": "blank_3_rows_of_b_come_back"
+  },
+  {
+   "name": "all four matrices of A come from the same eight rows",
+   "file": "examples/cuda/product.h",
+   "right": "A + (i * 32 + lane) * LINE_A",
+   "wrong": "A + (i * 32 + lane % 8) * LINE_A",
+   "caught_by": "blank_3_one_tile"
+  },
+  {
+   "name": "B always comes from the first eight rows of the tile",
+   "file": "examples/cuda/product.h",
+   "right": "B + (k + lane % 8) * LINE_B",
+   "wrong": "B + lane % 8 * LINE_B",
+   "caught_by": "blank_3_rows_of_b_come_back"
+  },
+  {
+   "name": "a small matrix of A is one register, not two",
+   "file": "examples/cuda/product.h",
+   "right": "&a[i * 2], &b[j]",
+   "wrong": "&a[i], &b[j]",
+   "caught_by": "blank_3_one_tile"
+  },
+  {
+   "name": "nobody waits before a buffer is used",
+   "file": "examples/cuda/product.h",
+   "right": "        __syncthreads();\n        bool more",
+   "wrong": "        bool more",
+   "caught_by": "blank_4_right_numbers"
+  },
+  {
+   "name": "the next tile lands in the buffer that is in use",
+   "file": "examples/cuda/product.h",
+   "right": "*place((t + 1) % 2,",
+   "wrong": "*place(t % 2,",
+   "caught_by": "blank_4_right_numbers"
+  },
+  {
+   "name": "the next tile sets off after the multiplication: right numbers, but no pipeline",
+   "file": "examples/cuda/product.h",
+   "edits": [
+    [
+     "        bool more = t + 1 < tiles;\n",
+     "        bool more = t + 1 < tiles;\n        multiply_tile(sums, near + (t % 2) * TILE);\n"
+    ],
+    [
+     "        multiply_tile(sums, near + t % 2 * TILE);\n",
+     ""
+    ]
+   ],
+   "caught_by": "blank_4_the_next_tile_leaves_first"
+  },
+  {
+   "name": "after the last tile one more sets off, from outside of A",
+   "file": "examples/cuda/product.h",
+   "right": "bool more = t + 1 < tiles;",
+   "wrong": "bool more = true;",
+   "caught_by": "blank_4_the_next_tile_leaves_first"
+  },
+  {
+   "name": "a small product goes to the Tensor Cores: right numbers, but slow",
+   "file": "examples/cuda/product.h",
+   "right": "if (rows * cols < 256 * 256) return TILED;",
+   "wrong": "if (rows * cols < 128 * 128) return TILED;",
+   "caught_by": "blank_5_the_choice"
+  },
+  {
+   "name": "the kernel without a pipeline is chosen: right numbers, but slower",
+   "file": "examples/cuda/product.h",
+   "right": "    return PIPELINE;",
+   "wrong": "    return TENSOR;",
+   "caught_by": "blank_5_the_choice"
+  }
+ ]
+}
