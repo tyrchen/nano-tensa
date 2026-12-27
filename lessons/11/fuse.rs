@@ -237,7 +237,9 @@ pub fn plan(list: Vec<Command>, how: Fuse) -> Vec<Work> {
         if how == Fuse::Best && open.becomes_norm_turn(&next) {
             next = std::mem::take(&mut open).norm_turn(next);
         }
-        if next.step.is_some() && how > Fuse::Off {
+        // A step that writes over its own input stays alone: in a group, its result and its input would be one name.
+        let in_place = next.inputs().iter().any(|x| x.is(next.result()));
+        if next.step.is_some() && !in_place && how > Fuse::Off {
             if !open.commands.is_empty() && (how == Fuse::Alone || !open.takes(&next)) {
                 close(&mut open, &mut plan);
             }

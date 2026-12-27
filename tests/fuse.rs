@@ -176,6 +176,22 @@ fn writing_over_something_waits_its_turn() {
     assert_eq!(gpu.read(&z), [3.0; 4]);
 }
 
+/// A step whose result is one of its own inputs stays a command of its own, between its neighbours.
+#[test]
+fn a_step_in_place_is_not_fused() {
+    for how in ALL {
+        let gpu = gpu(how);
+        let x = gpu.tensor(&[1.0, 2.0, 3.0, 4.0], [1, 1, 4]);
+        let one = gpu.tensor(&[1.0; 4], [1, 1, 4]);
+        let y = run(&gpu, "add", &[&x, &one]);
+        gpu.run("add", &[&x, &y, &x], &[], [4, 1, 1]); // now x is 3, 5, 7, 9
+        let z = run(&gpu, "add", &[&x, &one]);
+        assert_eq!(gpu.read(&y), [2.0, 3.0, 4.0, 5.0], "{how:?}, before");
+        assert_eq!(gpu.read(&x), [3.0, 5.0, 7.0, 9.0], "{how:?}, in place");
+        assert_eq!(gpu.read(&z), [4.0, 6.0, 8.0, 10.0], "{how:?}, after");
+    }
+}
+
 /// The names in fuse.rs are the names of the engine's kernels, and nothing else is fused.
 #[test]
 fn only_small_steps_are_steps() {
