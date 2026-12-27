@@ -14,6 +14,7 @@
 //! `mixed` lets products read 16-bit numbers, and keeps 32 bits where numbers are added up.
 //! `small` hangs a small part beside frozen weights, and `tune` teaches it a skill.
 //! `serve` decides who takes part in the next pass, and `crowd` computes it for everybody at once.
+//! `server` lets other programs ask.
 
 pub mod ahead;
 pub mod attention;
@@ -32,6 +33,7 @@ pub mod model;
 pub mod product;
 pub mod replay;
 pub mod serve;
+pub mod server;
 pub mod small;
 pub mod tape;
 pub mod timeline;
