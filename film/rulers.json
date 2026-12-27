@@ -1,0 +1,11 @@
+{"provisional":false,
+"rulers":[
+{"ruler":"computing, right","unit":"GFLOPS","median":7322.9,"provisional":false,"others_percent":[0.00,0.00,0.00],"runs":[7322.4,7322.6,7322.7,7322.8,7322.9,7322.9,7322.9,7322.9,7323.0,7323.3,7323.3,7323.4,7323.6,7324.1,7324.2]},
+{"ruler":"only one chain of eight is written down","unit":"GFLOPS","median":47264.4,"provisional":false,"others_percent":[0.00,0.00,0.00],"runs":[47134.7,47188.0,47200.8,47209.6,47221.8,47246.1,47256.3,47264.4,47269.8,47284.7,47286.8,47295.6,47303.7,47319.3,47324.1]},
+{"ruler":"reading 1 GB, right","unit":"GB/s","median":284.6,"provisional":false,"others_percent":[0.00,0.00,0.00],"runs":[279.2,280.8,280.9,281.3,281.7,282.9,283.0,284.6,284.9,285.6,285.6,286.2,286.6,287.0,288.8]},
+{"ruler":"the sum is not written down","unit":"GB/s","median":93623.3,"provisional":false,"others_percent":[0.00,0.00,0.00],"runs":[90579.3,90898.8,91059.4,91544.6,91544.6,91707.5,92364.9,93623.3,99979.8,102770.9,102873.4,103597.2,103701.4,104861.8,105075.6]},
+{"ruler":"all threads read the same stretch","unit":"GB/s","median":6175.0,"provisional":false,"others_percent":[0.00,0.54,0.00],"runs":[4154.9,4368.5,5287.2,6133.5,6142.2,6164.3,6169.8,6175.0,6189.1,6205.1,6208.5,6210.7,6227.2,6231.4,6262.4]},
+{"ruler":"reading 64 MB again and again","unit":"GB/s","median":276.2,"provisional":false,"others_percent":[0.00,0.00,0.00],"runs":[269.4,272.2,274.0,274.1,275.6,275.8,276.1,276.2,276.6,276.8,277.5,278.1,278.4,278.8,278.9]},
+{"ruler":"reading 32 MB again and again","unit":"GB/s","median":302.2,"provisional":false,"others_percent":[0.00,0.00,0.00],"runs":[288.4,294.2,296.1,301.1,301.4,301.5,302.1,302.2,302.5,303.3,304.6,305.4,305.8,306.0,306.0]},
+{"ruler":"reading 16 MB again and again","unit":"GB/s","median":445.0,"provisional":false,"others_percent":[0.00,0.00,0.00],"runs":[436.8,437.8,438.0,438.4,438.9,439.2,439.4,445.0,445.4,445.5,449.0,449.7,450.4,452.4,455.0]}
+]}

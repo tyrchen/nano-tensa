@@ -11,7 +11,8 @@
 //!    the wall.
 //! 3. The recorded commands are sent again: all together, one kind alone, all but one kind. The memory is
 //!    the engine's own.
-//! 4. The product with the weights, with one line changed.
+//! 4. The product with the weights: one matrix of the layer at a time, other threadgroups, one line changed.
+//! 5. The small commands with a single thread each: what does it cost just to start them?
 //!
 //! src/ stays as it is. What a change would bring is only reported.
 
@@ -83,6 +84,8 @@ struct Habits {
 }
 
 const AS_IT_IS: Habits = Habits { tidy: true, read: true };
+/// The memory of the last token is used again. This works only here, where the text never gets longer.
+const KEEPS_THE_POOL: Habits = Habits { tidy: false, read: true };
 
 /// One round of the loop in `write`, but always after the same tokens.
 fn one_token(gpu: &Gpu, model: &Model, cache: &Cache, token: u32, habits: Habits) -> Spans {
@@ -127,7 +130,13 @@ struct Bench {
 }
 
 impl Bench {
-    fn runs<T: Clone>(&self, key: impl Fn(&T) -> f64, mut work: impl FnMut() -> T) -> (T, String) {
+    /// The middle run may be this much slower than the best one, or the measurement is made again.
+    fn runs<T: Clone>(
+        &self,
+        spread: f64,
+        key: impl Fn(&T) -> f64,
+        mut work: impl FnMut() -> T,
+    ) -> (T, String) {
         let fit = || self.chip.pace() > 0.98 * USUAL_PACE;
         let rounds = || (0..WARM_UP + ROUNDS).map(|_| work()).skip(WARM_UP).collect::<Vec<T>>();
         let sort = |rounds: &[T]| {
@@ -137,7 +146,7 @@ impl Bench {
         };
         let steady = |rounds: &Vec<T>| {
             let sorted = sort(rounds);
-            key(&sorted[ROUNDS / 2]) < 1.05 * key(&sorted[0])
+            key(&sorted[ROUNDS / 2]) < spread * key(&sorted[0])
         };
         let (rounds, note) = self.chip.quiet.moment(fit, rounds, steady);
         let Note { others: [before, during, after], attempts, disturbed, fit, steady } = note;
@@ -152,7 +161,7 @@ impl Bench {
     }
 
     fn milliseconds(&self, mut work: impl FnMut() -> f64) -> (f64, String) {
-        self.runs(|&ms| ms, || work() * 1e3)
+        self.runs(1.02, |&ms| ms, || work() * 1e3)
     }
 }
 
@@ -265,7 +274,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ));
 
         let (spans, note) =
-            bench.runs(|s: &Spans| s.wall, || one_token(&gpu, &model, &cache, token, AS_IT_IS));
+            bench.runs(1.05, |s: &Spans| s.wall, || one_token(&gpu, &model, &cache, token, AS_IT_IS));
         let most = 1e3 / floor(past);
         println!(
             "前面 {past:>4} 个:{:.2} 毫秒,其中 GPU {:.2};每秒 {:.1} 个,不可能超过 {most:.1} 个",
@@ -281,7 +290,22 @@ fn main() -> Result<(), Box<dyn Error>> {
         if APART.contains(&past) {
             let replay = Replay::new(&bench.chip, &seen);
             let named: Vec<&str> = paper.commands.iter().map(|c| kind(c, &shape, past)).collect();
-            parts.push(apart(&bench, &replay, &paper.commands, &seen, &named, &spans, floor(past), speed));
+            let (kept, _) = bench.runs(
+                1.05,
+                |s: &Spans| s.wall,
+                || one_token(&gpu, &model, &cache, token, KEEPS_THE_POOL),
+            );
+            gpu.tidy();
+            parts.push(apart(
+                &bench,
+                &replay,
+                &paper.commands,
+                &seen,
+                &named,
+                [&spans, &kept],
+                floor(past),
+                speed,
+            ));
             if past == APART[0] {
                 changes = change(&bench, &replay, &paper.commands, &seen, &named);
             }
@@ -314,8 +338,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let provisional = bench.provisional.get();
+    let processor = idle::processor();
     let json = format!(
-        "{{\"date\":{:?},\"machine\":{:?},\"macos\":{:?},\"power\":{:?},\"model\":\"Qwen/Qwen3-0.6B\",\"numbers\":\"FP32\",\"provisional\":{provisional},\n\
+        "{{\"date\":{:?},\"machine\":{:?},\"macos\":{:?},\"power\":{:?},\"model\":\"Qwen/Qwen3-0.6B\",\"numbers\":\"FP32\",\"provisional\":{provisional},\"processor_busy_percent_after\":{processor:.0},\n\
          \"weight_bytes_on_paper\":{paper},\"weight_bytes_in_the_engine\":{weights},\"weight_bytes_on_disk_bf16\":{on_disk},\n\
          \"check\":[\n{}\n],\n\"one_token\":[\n{}\n],\n\"the_loop_of_the_engine\":[\n{}\n],\n\"apart\":[\n{}\n],\n\"habits\":{habits},\n\"changes\":{changes}}}\n",
         shell("date '+%Y-%m-%d %H:%M'"),
@@ -328,7 +353,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         parts.join(",\n"),
         paper = on_paper(0).weight_bytes(),
     );
-    std::fs::write("film/gap.json", json)?;
+    std::fs::write("film/gap.json", &json)?;
+    println!("{} measurements were not steady", json.matches("\"steady\":false").count());
     println!("-> film/gap.json{}", if provisional { "  (暂定)" } else { "" });
     Ok(())
 }
@@ -341,7 +367,7 @@ fn apart(
     paper: &[Command],
     seen: &[Seen],
     named: &[&str],
-    spans: &Spans,
+    [spans, kept]: [&Spans; 2],
     floor: f64,
     speed: f64,
 ) -> String {
@@ -393,12 +419,12 @@ fn apart(
         0,
         whole - together - (floor - floors),
     ));
-    steps.push(("fresh", "引擎里每个 token 都用新内存,GPU 多花的".into(), 12, spans.gpu - whole));
-    steps.push(("queue", "CPU 排命令,GPU 闲着".into(), 12, spans.queue));
-    steps.push(("handover", "交给 GPU、等它回话(说不清的余数)".into(), 12, spans.wait - spans.gpu));
-    steps.push(("copy", "把分数抄回 CPU".into(), 12, spans.copy));
-    steps.push(("pick", "挑一个 token".into(), 12, spans.pick));
-    steps.push(("clean", "清内存池".into(), 12, spans.clean));
+    steps.push(("engine", "引擎自己跑,和重放的差(说不清)".into(), 0, kept.gpu - whole));
+    steps.push(("queue", "CPU 排命令,GPU 闲着".into(), 12, kept.queue));
+    steps.push(("handover", "交给 GPU、等它回话".into(), 12, kept.wait - kept.gpu));
+    steps.push(("copy", "把分数抄回 CPU".into(), 12, kept.copy));
+    steps.push(("pick", "挑一个 token".into(), 12, kept.pick + kept.clean));
+    steps.push(("fresh", "每个 token 都换一批新内存".into(), 12, spans.wall - kept.wall));
     let sum: f64 = steps.iter().map(|step| step.3).sum();
     let mut lines = vec![];
     for (name, title, episode, ms) in &steps {
@@ -435,9 +461,41 @@ fn change(bench: &Bench, replay: &Replay, paper: &[Command], seen: &[Seen], name
         ));
     };
     for group in [32, 64, 256, 1024] {
-        let commands: Vec<Send> =
-            ours().map(|seen| Send { seen, kernel: seen.kernel, group: [group, 1, 1] }).collect();
+        let commands: Vec<Send> = ours().map(|seen| Send { group: [group, 1, 1], ..seen.into() }).collect();
         row("matmul", group, bench.milliseconds(|| replay.run(&commands)), String::new());
+    }
+    // One matrix of the layer at a time: the same loop for all, but not the same number of threads.
+    let mut matrices = vec![];
+    let in_layers: Vec<usize> = (0..seen.len()).filter(|&i| named[i] == "weights").collect();
+    let of_role = |role: usize| in_layers.iter().skip(role).step_by(7).copied().collect::<Vec<_>>();
+    let table: Vec<usize> = (0..seen.len()).filter(|&i| named[i] == "table").collect();
+    let roles = ["q", "k", "v", "output", "gate", "up", "down"];
+    for (name, which) in
+        roles.iter().enumerate().map(|(i, name)| (*name, of_role(i))).chain([("table", table)])
+    {
+        let commands: Vec<Send> = which.iter().map(|&i| (&seen[i]).into()).collect();
+        let (ms, note) = bench.milliseconds(|| replay.run(&commands));
+        let bytes: usize = which.iter().map(|&i| paper[i].buffers[1]).sum();
+        let (threads, long) = (paper[which[0]].grid[0], seen[which[0]].params[2]);
+        let rate = bytes as f64 / ms / 1e6;
+        println!("  {name:<7} {threads:>6} 个线程,每个读 {long} 个数:{ms:>7.3} 毫秒,每秒读 {rate:.1} GB");
+        matrices.push(format!(
+            "{{\"matrix\":\"{name}\",\"commands\":{},\"threads\":{threads},\"numbers_per_thread\":{long},\"ms\":{ms:.4},\"gigabytes_per_second\":{rate:.2},{note}}}",
+            which.len()
+        ));
+    }
+    // Starting a command and doing nothing in it, 507 times.
+    let small: Vec<&Seen> =
+        seen.iter().zip(named).filter(|(_, name)| **name == "small").map(|(seen, _)| seen).collect();
+    let mut starts = vec![];
+    for (what, one) in [("as_it_is", false), ("one_thread_each", true)] {
+        let commands: Vec<Send> = small
+            .iter()
+            .map(|&seen| if one { Send { grid: [1; 3], group: [1; 3], ..seen.into() } } else { seen.into() })
+            .collect();
+        let (ms, note) = bench.milliseconds(|| replay.run(&commands));
+        println!("  {} 条小计算,{what}:{ms:.3} 毫秒", small.len());
+        starts.push(format!("{{\"small\":\"{what}\",\"commands\":{},\"ms\":{ms:.4},{note}}}", small.len()));
     }
     // The numbers must stay the same, except where nothing is multiplied.
     let last = ours().next_back().unwrap();
@@ -474,7 +532,12 @@ fn change(bench: &Bench, replay: &Replay, paper: &[Command], seen: &[Seen], name
         }
         row(kernel, 32, time, extra);
     }
-    format!("{{\"weight_bytes\":{bytes},\"rows\":[\n{}\n]}}", rows.join(",\n"))
+    format!(
+        "{{\"weight_bytes\":{bytes},\"rows\":[\n{}\n],\n\"matrices\":[\n{}\n],\n\"starting_a_command\":[\n{}\n]}}",
+        rows.join(",\n"),
+        matrices.join(",\n"),
+        starts.join(",\n")
+    )
 }
 
 /// What the engine does around the GPU's work, one habit at a time.
@@ -482,12 +545,12 @@ fn habit(bench: &Bench, gpu: &Gpu, model: &Model, cache: &Cache, token: u32) -> 
     let mut rows = vec![];
     for (name, habits) in [
         ("as_it_is", AS_IT_IS),
-        ("keeps_the_pool", Habits { tidy: false, ..AS_IT_IS }),
+        ("keeps_the_pool", KEEPS_THE_POOL),
         ("does_not_read_back", Habits { read: false, ..AS_IT_IS }),
         ("neither", Habits { tidy: false, read: false }),
     ] {
         gpu.tidy();
-        let (s, note) = bench.runs(|s: &Spans| s.wall, || one_token(gpu, model, cache, token, habits));
+        let (s, note) = bench.runs(1.05, |s: &Spans| s.wall, || one_token(gpu, model, cache, token, habits));
         println!("  {name:<20} {:.3} 毫秒,其中 GPU {:.3}", s.wall, s.gpu);
         rows.push(format!(
             "{{\"habit\":\"{name}\",\"wall_ms\":{:.4},\"gpu_ms\":{:.4},\"queue_ms\":{:.4},\"wait_ms\":{:.4},\"copy_ms\":{:.4},\"pick_ms\":{:.4},\"clean_ms\":{:.4},{note}}}",

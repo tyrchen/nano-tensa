@@ -134,7 +134,7 @@ fn blank_4_reads_every_place_once() {
     }
 }
 
-/// On the chip of the film, reading 64 MB again and again looks 1.6 times as fast as real memory.
+/// On the chip of the film, reading 16 MB again and again looks 1.6 times as fast as real memory.
 #[test]
 fn blank_4_the_memory_does_not_fit_into_a_cache() {
     let bytes = long();

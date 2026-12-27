@@ -1,0 +1,123 @@
+{"date":"2026-12-27 01:05","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'  -InternalBattery-0 78%; charging; 1:19 remaining present: true","model":"Qwen/Qwen3-0.6B","numbers":"FP32","provisional":false,
+"weight_bytes_on_paper":2384199680,"weight_bytes_in_the_engine":2384199680,"weight_bytes_on_disk_bf16":1192099840,
+"check":[
+{"already_there":32,"commands_on_paper":844,"commands_sent":844,"matmul_multiplications_sent":599769088,"identical":true},
+{"already_there":64,"commands_on_paper":844,"commands_sent":844,"matmul_multiplications_sent":603439104,"identical":true},
+{"already_there":128,"commands_on_paper":844,"commands_sent":844,"matmul_multiplications_sent":610779136,"identical":true},
+{"already_there":256,"commands_on_paper":844,"commands_sent":844,"matmul_multiplications_sent":625459200,"identical":true},
+{"already_there":512,"commands_on_paper":844,"commands_sent":844,"matmul_multiplications_sent":654819328,"identical":true},
+{"already_there":1024,"commands_on_paper":844,"commands_sent":844,"matmul_multiplications_sent":713539584,"identical":true},
+{"already_there":2048,"commands_on_paper":844,"commands_sent":844,"matmul_multiplications_sent":830980096,"identical":true}
+],
+"one_token":[
+{"already_there":32,"at_least_ms":8.2079,"cannot_exceed_per_second":121.83,"wall_ms":31.8881,"gpu_ms":28.8045,"tokens_per_second":31.36,"share_of_ceiling":0.2574,"queue_ms":1.6175,"wait_ms":29.4320,"copy_ms":0.0475,"pick_ms":0.1657,"clean_ms":0.6255,"runs_ms":[32.0730,31.7731,31.8548,31.7695,31.9892,32.0564,31.8881,31.8818,31.9067],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"already_there":64,"at_least_ms":8.2330,"cannot_exceed_per_second":121.46,"wall_ms":32.5341,"gpu_ms":29.3444,"tokens_per_second":30.74,"share_of_ceiling":0.2531,"queue_ms":1.6095,"wait_ms":30.0687,"copy_ms":0.0503,"pick_ms":0.1468,"clean_ms":0.6588,"runs_ms":[32.3490,32.3110,32.3310,32.3258,32.5341,32.6546,32.6897,32.8642,32.6197],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"already_there":128,"at_least_ms":8.2834,"cannot_exceed_per_second":120.72,"wall_ms":33.8492,"gpu_ms":30.0991,"tokens_per_second":29.54,"share_of_ceiling":0.2447,"queue_ms":1.8508,"wait_ms":31.0101,"copy_ms":0.0478,"pick_ms":0.1601,"clean_ms":0.7804,"runs_ms":[33.7273,33.6209,33.6174,34.0493,33.7016,33.8492,34.0526,34.3994,34.3920],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"already_there":256,"at_least_ms":8.3842,"cannot_exceed_per_second":119.27,"wall_ms":38.9424,"gpu_ms":32.4692,"tokens_per_second":25.68,"share_of_ceiling":0.2153,"queue_ms":3.2987,"wait_ms":34.4325,"copy_ms":0.0736,"pick_ms":0.1510,"clean_ms":0.9866,"runs_ms":[38.8942,39.2776,39.4726,40.0384,38.5927,37.9488,39.3634,38.9424,37.3909],"others_percent":[0.17,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"already_there":512,"at_least_ms":8.5857,"cannot_exceed_per_second":116.47,"wall_ms":42.7307,"gpu_ms":36.7503,"tokens_per_second":23.40,"share_of_ceiling":0.2009,"queue_ms":2.1876,"wait_ms":39.2484,"copy_ms":0.0767,"pick_ms":0.1490,"clean_ms":1.0690,"runs_ms":[43.9231,42.6804,42.9207,43.1309,43.1546,42.3966,42.2068,42.7307,42.7069],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"already_there":1024,"at_least_ms":8.9887,"cannot_exceed_per_second":111.25,"wall_ms":53.7482,"gpu_ms":44.8559,"tokens_per_second":18.61,"share_of_ceiling":0.1672,"queue_ms":2.4411,"wait_ms":49.7710,"copy_ms":0.0478,"pick_ms":0.1585,"clean_ms":1.3297,"runs_ms":[54.0599,53.5639,53.6899,53.7366,53.8125,53.6670,53.7482,53.8628,54.5109],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"already_there":2048,"at_least_ms":9.7948,"cannot_exceed_per_second":102.10,"wall_ms":74.1707,"gpu_ms":62.6488,"tokens_per_second":13.48,"share_of_ceiling":0.1321,"queue_ms":2.4283,"wait_ms":70.1951,"copy_ms":0.0595,"pick_ms":0.1719,"clean_ms":1.3160,"runs_ms":[74.1158,74.0535,74.2630,75.7396,75.9028,75.3159,74.1707,74.1269,73.9739],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}
+],
+"the_loop_of_the_engine":[
+{"already_there":64,"written":32,"ms_per_token":33.3534,"tokens_per_second":29.98,"runs_ms":[33.3172,33.3233,33.3273,33.3542,33.3447,33.3534,33.3821,33.4267,33.5418],"others_percent":[0.00,0.02,0.00],"attempts":1,"provisional":false,"steady":true},
+{"already_there":1024,"written":32,"ms_per_token":53.8798,"tokens_per_second":18.56,"runs_ms":[64.4082,62.5149,64.6682,63.7594,53.8798,53.6473,53.6008,53.6675,53.6246],"others_percent":[0.00,0.03,0.00],"attempts":2,"provisional":false,"steady":true}
+],
+"apart":[
+{"already_there":64,"wall_ms":32.5341,"sum_ms":32.5341,"replay_ms":29.1331,"replay":{"runs_ms":[29.1228,29.1493,29.1474,29.1294,29.1797,29.1331,29.1450,29.1034,29.1147],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+"steps":[
+{"step":"ceiling","title":"上限:躲不掉的字节 ÷ 搬运速度","episode":0,"ms":8.2330},
+{"step":"weights","title":"层里的权重乘法","episode":7,"ms":13.6088},
+{"step":"table","title":"和整张词表比对","episode":7,"ms":0.6233},
+{"step":"compare","title":"注意力:q 比 k","episode":10,"ms":0.2028},
+{"step":"softmax","title":"注意力:softmax","episode":10,"ms":0.5345},
+{"step":"mix","title":"注意力:混合 v","episode":10,"ms":0.3384},
+{"step":"cache","title":"缓存:抄旧的,添新的","episode":10,"ms":0.1325},
+{"step":"small","title":"其余的小计算","episode":11,"ms":5.5933},
+{"step":"together","title":"合在一起跑,和单独相加的差(说不清)","episode":0,"ms":-0.1335},
+{"step":"engine","title":"引擎自己跑,和重放的差(说不清)","episode":0,"ms":0.0381},
+{"step":"queue","title":"CPU 排命令,GPU 闲着","episode":12,"ms":0.4324},
+{"step":"handover","title":"交给 GPU、等它回话","episode":12,"ms":0.2795},
+{"step":"copy","title":"把分数抄回 CPU","episode":12,"ms":0.0104},
+{"step":"pick","title":"挑一个 token","episode":12,"ms":0.1836},
+{"step":"fresh","title":"每个 token 都换一批新内存","episode":12,"ms":2.4571}
+],
+"kinds":[
+{"kind":"weights","commands":196,"threads_fewest":1024,"threads_most":3072,"alone_ms":19.6541,"whole_minus_the_rest_ms":19.6817,"at_least_ms":6.0453,"bytes_read":1762754560,"bytes_written":1376256,"multiplications":440401920,"gigabytes_per_second":89.76,"gflops":44.82,
+ "alone":{"runs_ms":[19.6534,19.7040,19.6628,19.6541,19.6714,19.6497,19.6506,19.6602,19.6412],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[9.4320,9.4354,9.4546,9.4514,9.4556,9.4453,9.4550,9.4519,9.4361],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"table","commands":1,"threads_fewest":151936,"threads_most":151936,"alone_ms":2.7590,"whole_minus_the_rest_ms":2.6197,"at_least_ms":2.1357,"bytes_read":622333952,"bytes_written":607744,"multiplications":155582464,"gigabytes_per_second":225.79,"gflops":112.78,
+ "alone":{"runs_ms":[2.7590,2.7489,2.7631,2.7553,2.7473,2.7718,2.8050,2.8863,2.7547],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[26.5109,26.5465,26.5121,26.5170,26.5134,26.5240,26.5078,26.4946,26.5836],"others_percent":[0.00,0.00,0.18],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"compare","commands":28,"threads_fewest":1040,"threads_most":1040,"alone_ms":0.2284,"whole_minus_the_rest_ms":0.0104,"at_least_ms":0.0256,"bytes_read":7684096,"bytes_written":116480,"multiplications":3727360,"gigabytes_per_second":34.16,"gflops":32.64,
+ "alone":{"runs_ms":[0.2285,0.2284,0.2285,0.2283,0.2284,0.2282,0.2288,0.2282,0.2282],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[29.0859,29.1325,29.1092,29.1239,29.1227,29.1447,29.1225,29.1058,29.2673],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"softmax","commands":28,"threads_fewest":16,"threads_most":16,"alone_ms":0.5345,"whole_minus_the_rest_ms":0.3535,"at_least_ms":0.0000,"bytes_read":116480,"bytes_written":116480,"multiplications":87360,"gigabytes_per_second":0.44,"gflops":0.33,
+ "alone":{"runs_ms":[0.5334,0.5328,0.5333,0.5345,0.5371,0.5335,0.5409,0.5362,0.5368],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[28.8651,28.7190,28.7172,28.7993,28.8298,28.8881,28.7111,28.7796,28.7273],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"mix","commands":28,"threads_fewest":2048,"threads_most":2048,"alone_ms":0.3640,"whole_minus_the_rest_ms":0.2020,"at_least_ms":0.0256,"bytes_read":7571200,"bytes_written":229376,"multiplications":3727360,"gigabytes_per_second":21.43,"gflops":20.48,
+ "alone":{"runs_ms":[0.3655,0.3654,0.3640,0.3643,0.3633,0.3644,0.3637,0.3638,0.3630],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[28.9461,28.9302,28.9228,28.9282,28.9311,28.9267,29.1309,28.9922,28.9312],"others_percent":[0.00,0.00,0.19],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"cache","commands":56,"threads_fewest":66560,"threads_most":66560,"alone_ms":0.1325,"whole_minus_the_rest_ms":-0.1838,"at_least_ms":0.0000,"bytes_read":14909440,"bytes_written":14909440,"multiplications":0,"gigabytes_per_second":225.05,"gflops":0.00,
+ "alone":{"runs_ms":[0.1327,0.1331,0.1335,0.1325,0.1322,0.1343,0.1325,0.1317,0.1317],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[29.2945,29.3169,29.2788,29.3334,29.3247,29.3211,29.2987,29.3258,29.2825],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"small","commands":507,"threads_fewest":1,"threads_most":3072,"alone_ms":5.5942,"whole_minus_the_rest_ms":5.6587,"at_least_ms":0.0009,"bytes_read":3973124,"bytes_written":3108864,"multiplications":777216,"gigabytes_per_second":1.27,"gflops":0.28,
+ "alone":{"runs_ms":[5.5940,5.5971,5.5879,5.5830,5.5963,5.5988,5.6088,5.5942,5.5887],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[23.5135,23.4807,23.4715,23.4743,23.5070,23.4858,23.4711,23.4744,23.4735],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}}
+]},
+{"already_there":1024,"wall_ms":53.7482,"sum_ms":53.7482,"replay_ms":46.4127,"replay":{"runs_ms":[44.4506,44.5046,45.6284,46.4266,46.7815,46.7118,46.3541,46.4154,46.4127],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+"steps":[
+{"step":"ceiling","title":"上限:躲不掉的字节 ÷ 搬运速度","episode":0,"ms":8.9887},
+{"step":"weights","title":"层里的权重乘法","episode":7,"ms":15.1499},
+{"step":"table","title":"和整张词表比对","episode":7,"ms":1.0876},
+{"step":"compare","title":"注意力:q 比 k","episode":10,"ms":0.3405},
+{"step":"softmax","title":"注意力:softmax","episode":10,"ms":12.4680},
+{"step":"mix","title":"注意力:混合 v","episode":10,"ms":6.9227},
+{"step":"cache","title":"缓存:抄旧的,添新的","episode":10,"ms":1.7679},
+{"step":"small","title":"其余的小计算","episode":11,"ms":5.5892},
+{"step":"together","title":"合在一起跑,和单独相加的差(说不清)","episode":0,"ms":-5.9018},
+{"step":"engine","title":"引擎自己跑,和重放的差(说不清)","episode":0,"ms":-2.2388},
+{"step":"queue","title":"CPU 排命令,GPU 闲着","episode":12,"ms":0.4364},
+{"step":"handover","title":"交给 GPU、等它回话","episode":12,"ms":0.2828},
+{"step":"copy","title":"把分数抄回 CPU","episode":12,"ms":0.0096},
+{"step":"pick","title":"挑一个 token","episode":12,"ms":0.1811},
+{"step":"fresh","title":"每个 token 都换一批新内存","episode":12,"ms":8.6644}
+],
+"kinds":[
+{"kind":"weights","commands":196,"threads_fewest":1024,"threads_most":3072,"alone_ms":21.1952,"whole_minus_the_rest_ms":20.6028,"at_least_ms":6.0453,"bytes_read":1762754560,"bytes_written":1376256,"multiplications":440401920,"gigabytes_per_second":83.23,"gflops":41.56,
+ "alone":{"runs_ms":[21.2367,21.1578,20.8983,21.1150,21.2059,21.1952,21.7225,21.4458,21.1267],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[25.5849,25.8395,25.5998,25.8099,25.7343,25.8467,25.7695,25.8114,25.8119],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"table","commands":1,"threads_fewest":151936,"threads_most":151936,"alone_ms":3.2233,"whole_minus_the_rest_ms":2.5531,"at_least_ms":2.1357,"bytes_read":622333952,"bytes_written":607744,"multiplications":155582464,"gigabytes_per_second":193.27,"gflops":96.54,
+ "alone":{"runs_ms":[3.2233,3.1679,3.1615,3.1615,3.2484,3.2761,3.1926,3.2814,3.3158],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[44.1420,43.8596,43.8127,44.3486,43.9664,43.7647,43.7699,43.8004,43.9415],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"compare","commands":28,"threads_fewest":16400,"threads_most":16400,"alone_ms":0.7439,"whole_minus_the_rest_ms":-2.8551,"at_least_ms":0.4034,"bytes_read":117784576,"bytes_written":1836800,"multiplications":58777600,"gigabytes_per_second":160.80,"gflops":158.02,
+ "alone":{"runs_ms":[0.7390,0.7439,0.7252,0.7343,0.7414,0.7462,0.7472,0.7781,0.7619],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[49.1275,49.3090,49.5017,49.3906,49.2028,49.1375,49.2678,49.2625,49.6580],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"softmax","commands":28,"threads_fewest":16,"threads_most":16,"alone_ms":12.4680,"whole_minus_the_rest_ms":9.8611,"at_least_ms":0.0000,"bytes_read":1836800,"bytes_written":1836800,"multiplications":1377600,"gigabytes_per_second":0.29,"gflops":0.22,
+ "alone":{"runs_ms":[12.8132,12.5029,12.8105,11.9043,12.3836,12.4680,11.9944,12.2640,12.9182],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[36.5932,36.6361,36.5845,36.3995,36.5516,36.5811,36.4200,36.5369,36.2650],"others_percent":[0.20,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"mix","commands":28,"threads_fewest":2048,"threads_most":2048,"alone_ms":7.3261,"whole_minus_the_rest_ms":7.8230,"at_least_ms":0.4034,"bytes_read":119392000,"bytes_written":229376,"multiplications":58777600,"gigabytes_per_second":16.33,"gflops":16.05,
+ "alone":{"runs_ms":[7.3161,7.3077,7.3261,7.3096,7.3432,7.3182,7.3482,7.3330,7.3305],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[38.5590,38.5465,38.5745,38.5740,38.6166,38.7245,38.5897,38.6196,38.7967],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"cache","commands":56,"threads_fewest":1049600,"threads_most":1049600,"alone_ms":1.7679,"whole_minus_the_rest_ms":1.9152,"at_least_ms":0.0000,"bytes_read":235110400,"bytes_written":235110400,"multiplications":0,"gigabytes_per_second":265.98,"gflops":0.00,
+ "alone":{"runs_ms":[1.7535,1.7898,1.7860,1.8293,1.7679,1.7693,1.7663,1.7568,1.7585],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[44.7436,45.0575,44.5683,44.4456,44.4719,44.4793,44.4975,44.4746,44.5724],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}},
+{"kind":"small","commands":507,"threads_fewest":1,"threads_most":3072,"alone_ms":5.5901,"whole_minus_the_rest_ms":7.7128,"at_least_ms":0.0009,"bytes_read":3973124,"bytes_written":3108864,"multiplications":777216,"gigabytes_per_second":1.27,"gflops":0.28,
+ "alone":{"runs_ms":[5.5894,5.5897,5.5899,5.5846,5.5904,5.5901,5.5928,5.6037,5.7482],"others_percent":[0.00,1.52,0.00],"attempts":1,"provisional":false,"steady":true},"rest":{"runs_ms":[38.6179,38.6240,38.6390,38.7586,38.7544,38.6475,38.7522,38.7430,38.6999],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}}
+]}
+],
+"habits":{"already_there":1024,"rows":[
+{"habit":"as_it_is","wall_ms":55.8995,"gpu_ms":45.2867,"queue_ms":2.4625,"wait_ms":51.4648,"copy_ms":0.0600,"pick_ms":0.1639,"clean_ms":1.7482,"runs_ms":[55.2479,55.5997,55.9006,55.8995,55.9447,57.5787,55.6866,55.9862,55.7029],"others_percent":[0.00,0.08,0.00],"attempts":1,"provisional":false,"steady":true},
+{"habit":"keeps_the_pool","wall_ms":45.5427,"gpu_ms":44.4708,"queue_ms":0.4933,"wait_ms":44.8197,"copy_ms":0.0120,"pick_ms":0.1584,"clean_ms":0.0593,"runs_ms":[45.4145,45.7971,45.5568,45.5940,45.4834,45.5427,45.5018,45.5511,45.4950],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"habit":"does_not_read_back","wall_ms":55.0220,"gpu_ms":44.7567,"queue_ms":2.3843,"wait_ms":50.9890,"copy_ms":0.0000,"pick_ms":0.0000,"clean_ms":1.6487,"runs_ms":[54.9072,54.2930,54.9348,54.4775,55.1583,55.1942,55.0872,55.0220,55.2355],"others_percent":[0.00,0.00,0.17],"attempts":1,"provisional":false,"steady":true},
+{"habit":"neither","wall_ms":45.5300,"gpu_ms":44.6330,"queue_ms":0.4876,"wait_ms":44.9763,"copy_ms":0.0000,"pick_ms":0.0000,"clean_ms":0.0661,"runs_ms":[45.6800,45.4955,45.5707,45.5512,45.4705,45.4929,45.4453,45.5300,45.6140],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}
+]},
+"changes":{"weight_bytes":2383937536,"rows":[
+{"kernel":"matmul","threadgroup":32,"ms":22.4448,"gigabytes_per_second":106.21,"runs_ms":[22.5933,22.4735,22.4341,22.4518,22.4448,22.4213,22.4538,22.4138,22.4300],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"kernel":"matmul","threadgroup":64,"ms":22.4451,"gigabytes_per_second":106.21,"runs_ms":[22.4451,22.4605,22.4595,22.4374,22.4241,22.4159,22.4291,22.4906,22.4588],"others_percent":[0.00,0.00,0.17],"attempts":1,"provisional":false,"steady":true},
+{"kernel":"matmul","threadgroup":256,"ms":22.5696,"gigabytes_per_second":105.63,"runs_ms":[22.5184,22.5635,22.5696,22.6994,22.6406,22.5687,22.6048,22.5822,22.5400],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"kernel":"matmul","threadgroup":1024,"ms":47.1803,"gigabytes_per_second":50.53,"runs_ms":[46.9141,47.5370,47.1361,46.7596,47.3457,47.2852,47.1803,47.4850,46.6641],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"kernel":"only_read","threadgroup":32,"ms":22.0547,"gigabytes_per_second":108.09,"runs_ms":[22.0414,22.1007,22.0591,22.0720,22.0547,22.0525,22.0532,22.0429,22.0655],"others_percent":[0.00,0.00,0.20],"attempts":1,"provisional":false,"steady":true},
+{"kernel":"known_steps","threadgroup":32,"ms":20.5487,"gigabytes_per_second":116.01,"largest_difference":0e0,"largest_number":1.4030293e1,"whole_token_gpu_ms":27.2648,"runs_ms":[20.5131,20.5464,20.5769,20.5528,20.5135,20.5249,20.5621,20.5487,20.6258],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"kernel":"four_at_once","threadgroup":32,"ms":15.3948,"gigabytes_per_second":154.85,"largest_difference":4.1007996e-5,"largest_number":1.4030293e1,"whole_token_gpu_ms":22.1605,"runs_ms":[15.3461,15.3948,15.3361,15.4356,15.6630,15.4602,15.3992,15.3868,15.3804],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}
+],
+"matrices":[
+{"matrix":"q","commands":28,"threads":2048,"numbers_per_thread":1024,"ms":1.9921,"gigabytes_per_second":117.91,"runs_ms":[1.9879,1.9921,1.9916,1.9883,1.9879,1.9946,1.9930,2.0950,1.9971],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"matrix":"k","commands":28,"threads":1024,"numbers_per_thread":1024,"ms":1.8654,"gigabytes_per_second":62.96,"runs_ms":[1.8654,1.8633,1.8666,1.8633,1.8667,1.8643,1.8693,1.8664,1.8650],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"matrix":"v","commands":28,"threads":1024,"numbers_per_thread":1024,"ms":1.8736,"gigabytes_per_second":62.68,"runs_ms":[1.8654,1.8676,1.8644,1.8739,1.8710,1.8753,1.8747,1.8767,1.8736],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"matrix":"output","commands":28,"threads":1024,"numbers_per_thread":2048,"ms":3.7491,"gigabytes_per_second":62.65,"runs_ms":[3.7520,3.7500,3.7494,3.7486,3.7473,3.7491,3.7473,3.7498,3.7443],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"matrix":"gate","commands":28,"threads":3072,"numbers_per_thread":1024,"ms":2.2870,"gigabytes_per_second":154.06,"runs_ms":[2.2925,2.2931,2.2952,2.2841,2.2811,2.2870,2.3049,2.2723,2.2750],"others_percent":[0.17,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"matrix":"up","commands":28,"threads":3072,"numbers_per_thread":1024,"ms":2.2455,"gigabytes_per_second":156.90,"runs_ms":[2.2454,2.2460,2.2431,2.2341,2.2455,2.2547,2.2452,2.2470,2.2518],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"matrix":"down","commands":28,"threads":1024,"numbers_per_thread":3072,"ms":5.7015,"gigabytes_per_second":61.79,"runs_ms":[5.7055,5.7026,5.7254,5.7075,5.7014,5.7015,5.6776,5.6798,5.6978],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"matrix":"table","commands":1,"threads":151936,"numbers_per_thread":1024,"ms":2.7545,"gigabytes_per_second":225.94,"runs_ms":[2.7510,2.7545,2.7461,2.7684,2.7544,2.7550,2.7664,2.7541,2.7545],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}
+],
+"starting_a_command":[
+{"small":"as_it_is","commands":507,"ms":5.6056,"runs_ms":[5.6022,5.6065,5.6053,5.6053,5.6067,5.6056,5.6056,5.5957,5.6060],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true},
+{"small":"one_thread_each","commands":507,"ms":6.9945,"runs_ms":[6.8865,7.1020,6.9776,6.8498,7.0661,7.0264,7.1115,6.6684,6.9945],"others_percent":[0.00,0.00,0.00],"attempts":1,"provisional":false,"steady":true}
+]}}

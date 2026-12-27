@@ -10,7 +10,7 @@
 //!
 //! With the folder of an open model, the same two numbers for that model:
 //!
-//! - writing: read a question (28 tokens for Qwen3-0.6B), then 60 tokens one by one, always the likeliest.
+//! - writing: read a question (24 tokens for Qwen3-0.6B), then 60 tokens one by one, always the likeliest.
 //! - training: one whole step on one text of 128 tokens.
 //!
 //!   cargo run --release --example pace -- 6 out/qwen3 save

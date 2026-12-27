@@ -18,17 +18,18 @@ pub struct Replay {
     kernels: HashMap<&'static str, Kernel>,
 }
 
-/// One command to send: what was seen, the kernel to use, and the threads in a threadgroup.
+/// One command to send: what was seen, the kernel to use, all threads, and the threads in a threadgroup.
 #[derive(Clone, Copy)]
 pub struct Send<'a> {
     pub seen: &'a Seen,
     pub kernel: &'static str,
+    pub grid: [usize; 3],
     pub group: [usize; 3],
 }
 
 impl<'a> From<&'a Seen> for Send<'a> {
     fn from(seen: &'a Seen) -> Send<'a> {
-        Send { seen, kernel: seen.kernel, group: seen.group }
+        Send { seen, kernel: seen.kernel, grid: seen.grid, group: seen.group }
     }
 }
 
@@ -58,7 +59,7 @@ impl Replay {
     pub fn run(&self, commands: &[Send]) -> f64 {
         let buffer = self.queue.commandBuffer().unwrap();
         let encoder = buffer.computeCommandEncoder().unwrap();
-        for Send { seen, kernel, group } in commands {
+        for Send { seen, kernel, grid, group } in commands {
             encoder.setComputePipelineState(&self.kernels[kernel]);
             unsafe {
                 for (i, held) in seen.held.iter().enumerate() {
@@ -70,7 +71,7 @@ impl Replay {
                 }
             }
             let size = |[width, height, depth]: [usize; 3]| MTLSize { width, height, depth };
-            encoder.dispatchThreads_threadsPerThreadgroup(size(seen.grid), size(*group));
+            encoder.dispatchThreads_threadsPerThreadgroup(size(*grid), size(*group));
         }
         encoder.endEncoding();
         buffer.commit();

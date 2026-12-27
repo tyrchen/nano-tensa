@@ -43,9 +43,11 @@ fn main() -> std::io::Result<()> {
     let chip = Chip::new(Quiet::new(patience, 5 * patience, &[]));
     let computing = |gpu: &Gpu| ceiling(gpu).gflops;
     let memory = |gpu: &Gpu| reading(gpu, long());
-    let cache = |gpu: &Gpu| reading(gpu, 64 << 20);
+    let short = |gpu: &Gpu| reading(gpu, 64 << 20);
+    let shorter = |gpu: &Gpu| reading(gpu, 32 << 20);
+    let shortest = |gpu: &Gpu| reading(gpu, 16 << 20);
     type Ruler<'a> = (&'a str, &'a str, &'a dyn Fn(&Gpu) -> Vec<f64>, &'a str, &'a str);
-    let rulers: [Ruler; 6] = [
+    let rulers: [Ruler; 8] = [
         ("computing, right", "GFLOPS", &computing, "", ""),
         (
             "only one chain of eight is written down",
@@ -63,7 +65,9 @@ fn main() -> std::io::Result<()> {
             "uint start = i / 32 * steps * 256 + i % 32;",
             "uint start = i % 32;",
         ),
-        ("reading 64 MB again and again", "GB/s", &cache, "", ""),
+        ("reading 64 MB again and again", "GB/s", &short, "", ""),
+        ("reading 32 MB again and again", "GB/s", &shorter, "", ""),
+        ("reading 16 MB again and again", "GB/s", &shortest, "", ""),
     ];
     let (mut rows, mut provisional) = (vec![], now);
     for (name, unit, ruler, right, wrong) in rulers {
