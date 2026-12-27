@@ -1,0 +1,162 @@
+{
+ "start_files": {
+  "serve.rs": "src/serve.rs"
+ },
+ "wrong": [
+  {
+   "name": "a block is taken from somebody who still reads it",
+   "file": "src/serve.rs",
+   "right": ".filter(|&block| self.users[block] == 0);\n        let block",
+   "wrong": ".filter(|&block| self.users[block] <= 1);\n        let block",
+   "caught_by": "blank_1_nobody_gets_a_block_that_is_in_use"
+  },
+  {
+   "name": "the first unused block, whatever it holds",
+   "file": "src/serve.rs",
+   "right": "unused.min_by_key(|&block| self.left[block])?",
+   "wrong": "unused.min_by_key(|&block| block)?",
+   "caught_by": "blank_1_what_was_left_longest_ago_goes_first"
+  },
+  {
+   "name": "the newest is thrown away first",
+   "file": "src/serve.rs",
+   "right": "unused.min_by_key(|&block| self.left[block])?",
+   "wrong": "unused.max_by_key(|&block| self.left[block])?",
+   "caught_by": "blank_1_what_was_left_longest_ago_goes_first"
+  },
+  {
+   "name": "nobody notes that the block is in use",
+   "file": "src/serve.rs",
+   "right": "        self.users[block] = 1;\n",
+   "wrong": "",
+   "caught_by": "blank_1_nobody_gets_a_block_that_is_in_use"
+  },
+  {
+   "name": "a block has a new owner, and its old text is still found",
+   "file": "src/serve.rs",
+   "right": "        self.found.remove(&self.holds[block]);\n",
+   "wrong": "",
+   "caught_by": "blanks_1_and_2_what_was_thrown_away_is_not_found"
+  },
+  {
+   "name": "a block is known by its own 64 tokens, not by all that came before",
+   "file": "src/serve.rs",
+   "edits": [
+    [
+     "self.found.get(&text[..end])",
+     "self.found.get(&text[end - BLOCK..end])"
+    ],
+    [
+     "self.found.insert(text.to_vec(), block)",
+     "self.found.insert(text[text.len() - BLOCK..].to_vec(), block)"
+    ]
+   ],
+   "caught_by": "blank_2_the_same_tokens_after_another_beginning"
+  },
+  {
+   "name": "a shared block has one user too few, and is given away while somebody reads it",
+   "file": "src/serve.rs",
+   "right": "            self.users[block] += 1;\n            blocks.push(block);",
+   "wrong": "            blocks.push(block);",
+   "caught_by": "blank_2_as_far_as_it_is_the_same"
+  },
+  {
+   "name": "the whole text is known, and nothing is left to read",
+   "file": "src/serve.rs",
+   "right": "(BLOCK..text.len()).step_by(BLOCK)",
+   "wrong": "(BLOCK..=text.len()).step_by(BLOCK)",
+   "caught_by": "blank_2_one_token_stays_to_be_read"
+  },
+  {
+   "name": "a missing block is jumped over",
+   "file": "src/serve.rs",
+   "right": "self.found.get(&text[..end]) else { break }",
+   "wrong": "self.found.get(&text[..end]) else { continue }",
+   "caught_by": "blank_2_no_holes"
+  },
+  {
+   "name": "long questions take the places of those who write",
+   "file": "src/serve.rs",
+   "right": "self.settings.rows - writing;",
+   "wrong": "self.settings.rows;",
+   "caught_by": "blank_3_who_writes_never_waits"
+  },
+  {
+   "name": "a long question is read in one go",
+   "file": "src/serve.rs",
+   "right": "person.unread().min(left)",
+   "wrong": "person.unread().min(1000)",
+   "caught_by": "blank_3_a_pass_has_an_end"
+  },
+  {
+   "name": "what one person got is not taken off",
+   "file": "src/serve.rs",
+   "right": "            left -= share;\n",
+   "wrong": "",
+   "caught_by": "blank_3_a_pass_has_an_end"
+  },
+  {
+   "name": "the first one makes room, not the last",
+   "file": "src/serve.rs",
+   "right": "self.people.pop().unwrap()",
+   "wrong": "self.people.remove(0)",
+   "caught_by": "blank_4_whoever_came_last_makes_room"
+  },
+  {
+   "name": "the memory is gone, but it still counts as read",
+   "file": "src/serve.rs",
+   "right": "Person { read: 0, blocks: vec![], ..last }",
+   "wrong": "Person { blocks: vec![], ..last }",
+   "caught_by": "blank_4_whoever_came_last_makes_room"
+  },
+  {
+   "name": "whoever made room goes to the end of the line",
+   "file": "src/serve.rs",
+   "right": "self.line.push_front(Person {",
+   "wrong": "self.line.push_back(Person {",
+   "caught_by": "blank_4_whoever_came_last_makes_room"
+  },
+  {
+   "name": "blocks are never given back",
+   "file": "src/serve.rs",
+   "right": "                self.blocks.give_back(&last.blocks);\n",
+   "wrong": "",
+   "caught_by": "blank_4_whoever_came_last_makes_room"
+  },
+  {
+   "name": "everybody takes a new block in every pass",
+   "file": "src/serve.rs",
+   "right": "if person.read < person.blocks.len() * BLOCK",
+   "wrong": "if person.read + BLOCK < person.blocks.len() * BLOCK",
+   "caught_by": "blank_4_everybody_gets_a_place"
+  },
+  {
+   "name": "guesses behind a wrong one are accepted",
+   "file": "src/serve.rs",
+   "right": "            return said;\n",
+   "wrong": "            continue;\n",
+   "caught_by": "blank_5_nothing_behind_a_wrong_guess"
+  },
+  {
+   "name": "the token that the model says itself in place of a wrong guess is lost",
+   "file": "src/serve.rs",
+   "right": "            return said;\n",
+   "wrong": "            said.pop();\n            return said;\n",
+   "caught_by": "blank_5_nothing_behind_a_wrong_guess"
+  },
+  {
+   "name": "one wrong guess is accepted",
+   "file": "src/serve.rs",
+   "right": "            return said;\n",
+   "wrong": "            *said.last_mut().unwrap() = *guess;\n            return said;\n",
+   "caught_by": "blank_5_nothing_behind_a_wrong_guess"
+  },
+  {
+   "name": "the free token after the last guess is forgotten",
+   "file": "src/serve.rs",
+   "right": "    said.push(choose(said.len()));\n    said\n",
+   "wrong": "    said\n",
+   "caught_by": "blank_5_right_guesses_and_one_more"
+  }
+ ]
+}

@@ -18,7 +18,7 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 | --- | --- |
 | `TASK.md` | 任务说明:做什么、怎么算做完、小心什么 |
 | `main.rs` | 把引擎拼起来:这一集的文件用文件夹里的,其余的指向 `src/` |
-| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`fuse.rs`、`replay.rs`、`mixed.rs`、`small.rs`、`tune.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
+| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`fuse.rs`、`replay.rs`、`mixed.rs`、`small.rs`、`tune.rs`、`serve.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
 | `tests.rs` | 测试,先写好了 |
 | `wrong.json` | 几种常见的错,用来检查测试本身管不管用 |
 
@@ -57,6 +57,8 @@ python3 lessons/08/run.py --features solution        # 换成参考答案,exampl
 第 13 集的起点有两个文件:`mixed.rs` 和 `mixed.metal`,三处空白在内核里。测试不看速度,也不用模型,拿 32 位的写法当答案;`cargo run` 用 FP32、BF16、FP16 各训练同一个小模型 300 步,把检验损失并排打出来。要矩阵单元,也就是 Metal 4。
 
 第 14 集也要和别的程序对:`reference.json` 是 `reference.py` 用 torch 造的一个很小的模型,不用下载什么。`cargo run` 让一个很小的模型背八段文字;后面加上模型文件夹,就教它写藏头诗。
+
+第 15 集的测试连 GPU 都不用:`examples/serve/machine.rs` 是一台没有模型的小机器,谁读错了一块缓存,后面说的就全不同。`cargo run` 数四种排法各要走几趟,后面加上模型文件夹就用你的调度器开一个服务。
 
 别的集,参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
 

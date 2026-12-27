@@ -62,7 +62,7 @@ impl Blocks {
     }
 
     /// Remember what is in a full block. If another block holds the same, that one is enough.
-    fn keep(&mut self, block: usize, text: &[u32]) {
+    pub fn keep(&mut self, block: usize, text: &[u32]) {
         if !self.found.contains_key(text) {
             self.found.insert(text.to_vec(), block);
             self.holds[block] = text.to_vec();
@@ -206,7 +206,7 @@ impl Scheduler {
 
     /// Everybody needs a place for one more token. If there is no memory left, whoever came in last gives theirs back
     /// and stands first in line. Nothing they were told is lost: it is in their text, and they will read it again.
-    fn make_room(&mut self) {
+    pub fn make_room(&mut self) {
         let mut i = 0;
         while i < self.people.len() {
             let person = &mut self.people[i];
