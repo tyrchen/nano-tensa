@@ -102,7 +102,17 @@ def main():
         flags = ["-O3", "-std=c++17", f"-arch=sm_{sm}", f"-DSM={sm}"]
         libraries = []
         if name == "fuse":
-            libraries = ["-lnvrtc", "-lcuda"]
+            # The driver's own library is often installed without the plain name that the linker looks for.
+            known = re.findall(r"libcuda\.so\S* .*=> (\S+)", output("ldconfig", "-p")) + [
+                f"{place}/libcuda.so.1" for place in os.environ.get("LD_LIBRARY_PATH", "").split(":") + [
+                    "/usr/local/nvidia/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib64-nvidia", "/usr/lib64"]]
+            driver_library = next((p for p in known if os.path.exists(p)), None)
+            if driver_library:
+                link = build + "/libcuda.so"
+                if os.path.lexists(link):
+                    os.remove(link)
+                os.symlink(driver_library, link)
+            libraries = ["-lnvrtc", f"-L{build}", "-lcuda"]
         if name == "replay":
             if not cupti:
                 print("replay: CUPTI is not installed, skipped")
