@@ -118,6 +118,7 @@ impl Spy {
             ("open_four", 2),
             ("put_rows", 2),
         ];
+        LOG.take(); // a Gpu made after an earlier spy has already sent a command of its own
         let scraps: Vec<_> = (0..5).map(|_| gpu.tensor(&[0.0; 64], [1, 1, 64])).collect();
         // Without Metal 4 the engine has no matrix units, and never sends these.
         let blocks = ["matmul_blocks", "matmul_blocks_a", "matmul_blocks_b", "matmul_blocks_ab"];
