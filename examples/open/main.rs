@@ -22,6 +22,7 @@ use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
 use nano_tensa::model::{Habits, Model, Parts};
 use nano_tensa::replay::Line;
+use nano_tensa::server::quoted;
 use nano_tensa::tape::Tape;
 use nano_tensa::weights::Weights;
 use nano_tensa::words::Words;
@@ -158,9 +159,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
         println!("  {}", String::from_utf8_lossy(&words.decode(&ours)).replace('\n', "\n  "));
         rows.push(format!(
-            r#"{{"name":"{name}","tokens":{},"same_tokens":{same_tokens},"greedy":{},"greedy_same":{same},"seconds":{seconds:.2},"gpu_bytes_after":{},"cache_largest_difference":{cache_difference:e},"cache_same_choices":{agree},"answer":{:?},
+            r#"{{"name":"{name}","tokens":{},"same_tokens":{same_tokens},"greedy":{},"greedy_same":{same},"seconds":{seconds:.2},"gpu_bytes_after":{},"cache_largest_difference":{cache_difference:e},"cache_same_choices":{agree},"answer":{},
 "point_difference_size":[{}]}}"#,
-            tokens.len(), greedy.len(), gpu.memory(), String::from_utf8_lossy(&words.decode(&ours)), layers.join(",")
+            tokens.len(), greedy.len(), gpu.memory(), quoted(&String::from_utf8_lossy(&words.decode(&ours))), layers.join(",")
         ));
     }
     fs::write(

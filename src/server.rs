@@ -288,7 +288,7 @@ fn completion(id: u64, kind: &str, choice: &str, finish: &str, usage: &str) -> S
 }
 
 /// A text as JSON writes it.
-fn quoted(text: &str) -> String {
+pub fn quoted(text: &str) -> String {
     let mut out = String::from('"');
     for c in text.chars() {
         match c {
