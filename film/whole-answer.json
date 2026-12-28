@@ -1,0 +1,6 @@
+{"model":"Qwen/Qwen3-0.6B","steps":40,"unseen_poems":100,"same_bytes_in_memory_and_through_files":true,"rows":[
+{"way":"in memory: fold, press, serve","matrices_pressed":197,"numbers_pressed":595984384,"bytes_written_to_disk":0,"bytes_read_from_disk":0,"weight_bytes":335503360,"commands_of_a_pass":538,"same_answers_as_the_first_way":16,"questions":16,"unseen_loss":3.92416},
+{"way":"through files: save, fold, press, open","matrices_pressed":197,"numbers_pressed":595984384,"bytes_written_to_disk":2724267180,"bytes_read_from_disk":4227567508,"weight_bytes":335503360,"commands_of_a_pass":538,"same_answers_as_the_first_way":16,"questions":16,"unseen_loss":3.92416},
+{"way":"taught beside 4 bits, nothing folded","matrices_pressed":0,"numbers_pressed":0,"bytes_written_to_disk":0,"bytes_read_from_disk":0,"weight_bytes":335503360,"commands_of_a_pass":762,"same_answers_as_the_first_way":0,"questions":16,"unseen_loss":3.85201},
+{"way":"taught beside 4 bits, fold and press what has learned","matrices_pressed":56,"numbers_pressed":88080384,"bytes_written_to_disk":0,"bytes_read_from_disk":0,"weight_bytes":335503360,"commands_of_a_pass":538,"same_answers_as_the_first_way":0,"questions":16,"unseen_loss":4.51615}
+]}

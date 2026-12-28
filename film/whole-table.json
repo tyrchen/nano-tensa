@@ -1,0 +1,75 @@
+{"from":"film/pace.json and film/gap*.json","columns":[
+{"name":"小模型写字","unit":"每秒几个字","rows":[
+{"episode":3,"value":417.9000,"times_faster_than_the_last":null},
+{"episode":7,"value":1351.9000,"times_faster_than_the_last":3.2350},
+{"episode":10,"value":1409.2000,"times_faster_than_the_last":1.0424},
+{"episode":11,"value":2297.6000,"times_faster_than_the_last":1.6304},
+{"episode":12,"value":null,"times_faster_than_the_last":null},
+{"episode":13,"value":null,"times_faster_than_the_last":null},
+{"episode":14,"value":null,"times_faster_than_the_last":null},
+{"episode":15,"value":null,"times_faster_than_the_last":null},
+{"episode":16,"value":null,"times_faster_than_the_last":null}
+]},
+{"name":"小模型训练一步","unit":"毫秒","rows":[
+{"episode":3,"value":67.6600,"times_faster_than_the_last":null},
+{"episode":7,"value":38.1000,"times_faster_than_the_last":1.7759},
+{"episode":10,"value":38.0800,"times_faster_than_the_last":1.0005},
+{"episode":11,"value":24.2500,"times_faster_than_the_last":1.5703},
+{"episode":12,"value":null,"times_faster_than_the_last":null},
+{"episode":13,"value":null,"times_faster_than_the_last":null},
+{"episode":14,"value":null,"times_faster_than_the_last":null},
+{"episode":15,"value":null,"times_faster_than_the_last":null},
+{"episode":16,"value":null,"times_faster_than_the_last":null}
+]},
+{"name":"Qwen3-0.6B 写字,FP32","unit":"每秒几个 token","rows":[
+{"episode":6,"value":30.5000,"times_faster_than_the_last":null},
+{"episode":7,"value":54.7000,"times_faster_than_the_last":1.7934},
+{"episode":10,"value":59.8000,"times_faster_than_the_last":1.0932},
+{"episode":11,"value":98.0000,"times_faster_than_the_last":1.6388},
+{"episode":12,"value":null,"times_faster_than_the_last":null},
+{"episode":13,"value":null,"times_faster_than_the_last":null},
+{"episode":14,"value":null,"times_faster_than_the_last":null},
+{"episode":15,"value":null,"times_faster_than_the_last":null},
+{"episode":16,"value":null,"times_faster_than_the_last":null}
+]},
+{"name":"Qwen3-0.6B 写字,4 比特","unit":"每秒几个 token","rows":[
+{"episode":9,"value":79.2000,"times_faster_than_the_last":null},
+{"episode":10,"value":96.6000,"times_faster_than_the_last":1.2197},
+{"episode":11,"value":268.7000,"times_faster_than_the_last":2.7816},
+{"episode":12,"value":null,"times_faster_than_the_last":null},
+{"episode":13,"value":null,"times_faster_than_the_last":null},
+{"episode":14,"value":null,"times_faster_than_the_last":null},
+{"episode":15,"value":null,"times_faster_than_the_last":null},
+{"episode":16,"value":null,"times_faster_than_the_last":null}
+]},
+{"name":"Qwen3-0.6B 训练一步,全部权重","unit":"毫秒","rows":[
+{"episode":6,"value":474.8900,"times_faster_than_the_last":null},
+{"episode":7,"value":288.0000,"times_faster_than_the_last":1.6489},
+{"episode":10,"value":286.6400,"times_faster_than_the_last":1.0047},
+{"episode":11,"value":144.4900,"times_faster_than_the_last":1.9838},
+{"episode":12,"value":null,"times_faster_than_the_last":null},
+{"episode":13,"value":null,"times_faster_than_the_last":null},
+{"episode":14,"value":null,"times_faster_than_the_last":null},
+{"episode":15,"value":null,"times_faster_than_the_last":null},
+{"episode":16,"value":null,"times_faster_than_the_last":null}
+]},
+{"name":"Qwen3-0.6B 教一步,只学旁边的","unit":"毫秒","rows":[
+{"episode":12,"value":null,"times_faster_than_the_last":null},
+{"episode":13,"value":null,"times_faster_than_the_last":null},
+{"episode":14,"value":null,"times_faster_than_the_last":null},
+{"episode":15,"value":null,"times_faster_than_the_last":null},
+{"episode":16,"value":null,"times_faster_than_the_last":null}
+]}
+],
+"one_token_after_64":[
+{"weights":"FP32","episode":6,"at_least_ms":8.2330,"wall_ms":32.8154,"gpu_ms":29.7215,"share_of_ceiling":0.2509},
+{"weights":"FP32","episode":7,"at_least_ms":8.2330,"wall_ms":18.6470,"gpu_ms":15.4500,"share_of_ceiling":0.4415},
+{"weights":"FP32","episode":10,"at_least_ms":8.2330,"wall_ms":16.9325,"gpu_ms":14.3568,"share_of_ceiling":0.4862},
+{"weights":"FP32","episode":11,"at_least_ms":8.2330,"wall_ms":11.6972,"gpu_ms":9.9719,"share_of_ceiling":0.7038},
+{"weights":"4 bits","episode":9,"at_least_ms":1.2025,"wall_ms":11.6836,"gpu_ms":8.3575,"share_of_ceiling":0.1029},
+{"weights":"4 bits","episode":10,"at_least_ms":1.2025,"wall_ms":11.1417,"gpu_ms":7.6038,"share_of_ceiling":0.1079},
+{"weights":"4 bits","episode":11,"at_least_ms":1.2025,"wall_ms":3.0124,"gpu_ms":2.0741,"share_of_ceiling":0.3992}
+],
+"on_and_on":[
+
+]}

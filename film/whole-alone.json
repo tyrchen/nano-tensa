@@ -1,0 +1,4 @@
+{"rows":[
+{"model_type":"ernie4_5","checked":{"weights":"FP32","visitors":48,"same_answer":48,"tokens":4385,"tokens_before_parting":4385,"gave_memory_back":0,"places_compared":4385,"largest_difference_of_a_score":1.9073486e-4,"close_choices":2,"parted":[]}},
+{"model_type":"ernie4_5","checked":{"weights":"4 bits","visitors":48,"same_answer":48,"tokens":4385,"tokens_before_parting":4385,"gave_memory_back":0,"places_compared":4385,"largest_difference_of_a_score":1.02996826e-4,"close_choices":2,"parted":[]}}
+]}

@@ -18,7 +18,7 @@ cargo test --release --example lesson-02 --features solution   # 换成参考答
 | --- | --- |
 | `TASK.md` | 任务说明:做什么、怎么算做完、小心什么 |
 | `main.rs` | 把引擎拼起来:这一集的文件用文件夹里的,其余的指向 `src/` |
-| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`fuse.rs`、`replay.rs`、`mixed.rs`、`small.rs`、`tune.rs`、`serve.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
+| `tape.rs`、`train.rs`、`model.rs`、`write.rs`、`weights.rs`、`words.rs`、`chat.rs`、`limits.rs`、`product.rs`、`four.rs`、`attention.rs`、`fuse.rs`、`replay.rs`、`mixed.rs`、`small.rs`、`tune.rs`、`serve.rs`、`dice.rs`、`crowd.rs`、`*.metal` | 起点,每集只有其中几个。`>>>` 和 `<<<` 之间是要你写的 |
 | `tests.rs` | 测试,先写好了 |
 | `wrong.json` | 几种常见的错,用来检查测试本身管不管用 |
 
@@ -60,6 +60,8 @@ python3 lessons/08/run.py --features solution        # 换成参考答案,exampl
 
 第 15 集的测试连 GPU 都不用:`examples/serve/machine.rs` 是一台没有模型的小机器,谁读错了一块缓存,后面说的就全不同。`cargo run` 数四种排法各要走几趟,后面加上模型文件夹就用你的调度器开一个服务。
 
+第 16 集的 `reference.json` 和 `tiny_tokenizer.json` 也是 `reference.py` 写的,用 transformers 造的一个很小的 ERNIE。`cargo run` 让一个很小的模型从头走到尾:教,压,八个人一起问;后面加上模型文件夹就聊天,两家的模型都行。`TASK.md` 的末尾是两张单子,留给自己往上加的人。
+
 别的集,参考答案就是引擎自己的文件,所以没有另存一份:`diff lessons/02/tape.rs src/tape.rs` 看到的就是答案。
 
 ## 给维护的人
@@ -74,7 +76,7 @@ python3 lessons/check.py --card 08   # 要英伟达显卡:种下的错,真的显
 
 它检查四件事:起点除了空着的地方,和 `src/` 一字不差;空着的时候每个测试都失败,而且说得出是哪一处没写;参考答案全部通过;`wrong.json` 里的每一种错都会被指定的测试抓住。改了 `src/` 或 `examples/cuda/product.h` 就要跑一遍。
 
-第 5 集的标准答案要重新生成的话,装好 transformers,运行 `python lessons/05/reference.py <模型文件夹>`;第 14 集的是 `python lessons/14/reference.py`。
+第 5 集的标准答案要重新生成的话,装好 transformers,运行 `python lessons/05/reference.py <模型文件夹>`;第 14、16 集的是各自文件夹里的 `reference.py`。
 
 第 4 集的 `wrong.json` 里放的是写得不够好的检查。`misses` 是这一处会漏掉的错,`slips` 是四处加起来还会溜走的错,多一个少一个都不行。
 

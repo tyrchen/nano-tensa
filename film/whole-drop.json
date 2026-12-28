@@ -1,0 +1,4 @@
+{"model":"Qwen/Qwen3-0.6B","places":516,"numbers_each_way":29589504,"gigabytes_per_second":291.4,"bytes_alone":473432064,"least_ms_alone":1.6247,"bytes_if_nothing_is_read_twice":236716032,"least_ms_if_nothing_is_read_twice":0.8123,"rows":[
+{"how":"one by one","commands_without":4686,"commands_with":4906,"fused_kernels_with_drop":[]},
+{"how":"fused","commands_without":3628,"commands_with":3684,"fused_kernels_with_drop":["add+drop+add+multiply+rmsnorm_back+add", "add+rmsnorm+multiply+drop", "drop", "drop+add", "rmsnorm+multiply+drop"]}
+]}

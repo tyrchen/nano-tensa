@@ -43,6 +43,9 @@ cargo run --release serve <模型文件夹> [端口] [缓存 GB]  # 开一个服
 cargo run --release --example serve -- paper <模型文件夹>  # 很多人一起问:上限在哪里,每种排法要走几趟,只数不量
 cargo run --release --example serve -- check <模型文件夹> <4 比特文件夹>  # 48 个人一起问,每个人听到的和一个人的时候一样吗;再种六个错
 sh examples/serve/measure.sh <模型文件夹> <4 比特文件夹>  # 第 15 集的全部时间
+cargo run --release all <模型文件夹> <例子> <检验> [步数] [端口]  # 教一样新本事,在内存里压成 4 比特,马上开服务,中间不写文件
+cargo run --release --example whole      # 整台引擎接起来以后:每一处接得值不值,新内核有没有用,各集的数排成一张表;步骤写在 examples/whole/main.rs 开头
+sh examples/whole/measure.sh <模型文件夹> <4 比特文件夹>  # 第 16 集的全部时间
 cargo run --release --example matmul     # 矩阵乘法一步一步改快:每一步快多少,离上限多远,为什么
 cargo run --release --example rulers     # 几把量错的尺子,各错多少;写进 film/rulers.json
 cargo run --release --example learn      # 三种学习率、几种写错的训练、一首诗改动了哪些数(约二十多分钟)
@@ -101,9 +104,21 @@ curl -N http://127.0.0.1:8015/v1/chat/completions -H 'Content-Type: application/
 
 认得的有 `messages`、`stream`、`max_tokens`、`temperature`、`seed`。不认得的(比如 `tools`、`stop`、`top_p`)会直接说不认得。它没有密码,也不加密,不要放到网上去。
 
+### 另一家的模型,和从教到回答的一条命令
+
+第 16 集起,引擎还认得 [ERNIE-4.5-0.3B](https://huggingface.co/baidu/ERNIE-4.5-0.3B-PT)(Apache-2.0,0.72 GB)。下载同样三个文件,前面的命令换个文件夹就能用:聊天、压成 4 比特、教、开服务。
+
+一条命令,教完马上回答:
+
+```sh
+cargo run --release all out/qwen3 out/tune/poem-train.tsv out/tune/poem-held.tsv 100 8015
+```
+
+它不认得的模型会直接拒绝。要自己加一个模型或者一个内核,照着 `lessons/16/TASK.md` 末尾的单子走。
+
 ## 作业
 
-第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特,第 10 集的作业让注意力不再写那张分数表,第 11 集的作业写一个小编译器,把几步小计算并成一个内核,第 12 集的作业写一个执行器,录一次,反复放,第 13 集的作业让乘法读 16 位的数,和还是 32 位,第 14 集的作业教它一样新本事,原来的权重一位不动,第 15 集的作业写调度器,决定谁进下一趟。测试都不用下载它。
+第 2 集起每集有一份作业,在 `lessons/` 里:关键的几处空着,测试已经写好,还有一份可以直接交给 AI 的任务说明。用法见 `lessons/README.md`。第 5 集的作业就是装上面这个公开模型;第 6 集的作业算出它在你的芯片上最快能跑多快,第 7 集的作业把矩阵乘法写快,第 8 集的在英伟达显卡上再来一遍,没有显卡也能做,第 9 集的作业把权重压成 4 比特,第 10 集的作业让注意力不再写那张分数表,第 11 集的作业写一个小编译器,把几步小计算并成一个内核,第 12 集的作业写一个执行器,录一次,反复放,第 13 集的作业让乘法读 16 位的数,和还是 32 位,第 14 集的作业教它一样新本事,原来的权重一位不动,第 15 集的作业写调度器,决定谁进下一趟,第 16 集的作业加一个内核、一个模型,然后就由你自己往上加。测试都不用下载它。
 
 ## 从哪里读起
 
@@ -138,6 +153,8 @@ curl -N http://127.0.0.1:8015/v1/chat/completions -H 'Content-Type: application/
 | `src/serve.rs` | 很多人一起问:谁进这一趟,缓存放在哪几块,内存不够谁让,猜的字收下几个 |
 | `src/crowd.rs` | 一趟算完所有人的,每一行是某个人的一个 token |
 | `src/crowd.metal`、`src/crowd_blocks.metal` | 各看各的缓存的注意力;几行一起乘 4 比特的权重 |
+| `src/together.rs` | 接起来:用 16 位的乘法教,在内存里折好、压好,马上开服务 |
+| `src/dice.rs`、`src/drop.metal` | 第 16 集加的内核:学的时候随便丢掉一些数 |
 | `src/server.rs` | 一个小 HTTP 服务,一个字一个字地回答 |
 | `src/limits.rs` | 在纸上数一遍,再量芯片的两条上限:最快能有多快 |
 
