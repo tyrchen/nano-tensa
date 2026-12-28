@@ -99,6 +99,26 @@ pub fn rounds(list: &[Uses]) -> Vec<usize> {
     rounds
 }
 
+/// A command that waits for nobody, such as opening 4-bit weights, would run in the very first round, and its result
+/// would lie in memory until its turn comes. Let it run just before the first one who reads it.
+fn late(list: &[Uses], inner: &[bool], mut rounds: Vec<usize>) -> Vec<usize> {
+    let mut writers = vec![0; inner.len()];
+    let mut read = vec![usize::MAX; inner.len()]; // the first round in which somebody reads a block
+    for (uses, &round) in list.iter().zip(&rounds) {
+        uses.writes.iter().for_each(|&x| writers[x] += 1);
+        uses.reads.iter().for_each(|&x| read[x] = read[x].min(round));
+    }
+    for (uses, round) in list.iter().zip(&mut rounds) {
+        let free = uses.reads.iter().all(|&x| writers[x] == 0);
+        let ours = uses.writes.iter().all(|&x| inner[x] && writers[x] == 1);
+        let first = uses.writes.iter().map(|&x| read[x]).min().unwrap_or(usize::MAX);
+        if free && ours && first < usize::MAX {
+            *round = first - 1;
+        }
+    }
+    rounds
+}
+
 // ---------- 3: from when to when is a result needed? ----------
 
 /// A result needs this many bytes from its first round to its last one.
@@ -263,7 +283,7 @@ pub fn arrange(list: Vec<Ready>, memory: impl FnOnce(usize) -> Tensor) -> Record
         .map(|(tensor, &hands)| tensor.is_new() && tensor.holders() == hands)
         .collect();
     let bytes: Vec<usize> = tensors.iter().map(Tensor::bytes).collect();
-    let rounds = rounds(&uses);
+    let rounds = late(&uses, &inner, rounds(&uses));
 
     let lives = lives(&uses, &rounds, &bytes);
     let wanted: Vec<usize> = (0..tensors.len()).filter(|&n| inner[n]).collect();
