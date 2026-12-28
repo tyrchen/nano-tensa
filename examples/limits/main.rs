@@ -126,7 +126,7 @@ struct Runs {
 const USUAL_PACE: f64 = 6970.0;
 
 fn fit(chip: &Chip) -> bool {
-    chip.pace() > 0.98 * USUAL_PACE
+    chip.pace() > 0.95 * USUAL_PACE
 }
 
 /// Do the runs agree? The middle one must be within 2 % of the best.

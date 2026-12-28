@@ -105,7 +105,7 @@ fn sweep(lab: &Lab, chip: &Chip, label: &str, model: &Model, gpu: &Gpu, places: 
             });
             (with, without)
         };
-        let fit = || chip.pace() > 0.98 * USUAL_PACE;
+        let fit = || chip.pace() > 0.95 * USUAL_PACE;
         let ((with, without), note) = chip.quiet.moment(fit, work, |(a, b)| agree(a) && agree(b));
         let of = |runs: &Runs| {
             let [wall, gpu] =

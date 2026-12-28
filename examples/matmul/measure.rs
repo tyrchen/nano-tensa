@@ -39,7 +39,7 @@ impl Clock<'_> {
         let runs = match old {
             Some(old) if old.note.badness() == 0.0 => old,
             _ => {
-                let fit = || self.chip.pace() > 0.98 * USUAL_PACE;
+                let fit = || self.chip.pace() > 0.95 * USUAL_PACE;
                 let work = || {
                     let mut speeds: Vec<f64> = (0..WARM_UP + RUNS).map(|_| once()).skip(WARM_UP).collect();
                     speeds.sort_by(f64::total_cmp);

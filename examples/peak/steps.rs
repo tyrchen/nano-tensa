@@ -15,6 +15,11 @@ use std::error::Error;
 const COUNT: usize = 2;
 const RUNS: usize = 7;
 
+/// Long steps are run less often: seven of them in a row heat the chip until it slows down.
+fn runs_of(tokens: usize) -> usize {
+    if tokens < 1024 { RUNS } else { 3 }
+}
+
 /// A step of a rung: a learner of episode 12, or a trainer with a recipe.
 enum Stepper<'a> {
     Learner(Learner<'a>),
@@ -57,6 +62,8 @@ fn run(gpu: &Gpu, stepper: &mut Stepper, pieces: &[&[u32]], batch: usize, tokens
     let (mut start, mut loss, mut before) = (0.0, f64::NAN, None);
     for n in 0..=COUNT {
         if n == 1 {
+            // The step before the clock has to be over, or the clock would count it too.
+            gpu.wait();
             gpu.timeline.start();
             start = now();
         }
@@ -98,7 +105,7 @@ pub fn ladder(bench: &Bench, folder: &str) -> Result<String, Box<dyn Error>> {
         };
         let (_, mut loss) = run(&gpu, &mut stepper, pieces, batch, tokens);
         let ceiling = ceiling_ms(stepper.recording(), limits);
-        let time = bench.runs(&format!("{tokens} {name}"), RUNS, tokens == 1024, || {
+        let time = bench.runs(&format!("{tokens} {name}"), runs_of(tokens), tokens == 1024, || {
             let (run, one) = run(&gpu, &mut stepper, pieces, batch, tokens);
             loss = one;
             run
@@ -147,7 +154,7 @@ pub fn strip(bench: &Bench, folder: &str) -> Result<String, Box<dyn Error>> {
         gpu.tidy();
         let mut stepper = Stepper::Trainer(Trainer::new(&gpu, &model, Recipe::BF16));
         let pieces: [&[u32]; 1] = [&text[..=tokens]];
-        let whole = bench.runs(&format!("strip {tokens} whole"), RUNS, false, || {
+        let whole = bench.runs(&format!("strip {tokens} whole"), runs_of(tokens), false, || {
             run(&gpu, &mut stepper, &pieces, 1, tokens).0
         });
         let recording = stepper.recording();

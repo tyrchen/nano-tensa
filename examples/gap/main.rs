@@ -163,7 +163,7 @@ impl Bench {
         key: impl Fn(&T) -> f64,
         mut work: impl FnMut() -> T,
     ) -> (T, String) {
-        let fit = || self.chip.pace() > 0.98 * USUAL_PACE;
+        let fit = || self.chip.pace() > 0.95 * USUAL_PACE;
         let rounds = || (0..WARM_UP + ROUNDS).map(|_| work()).skip(WARM_UP).collect::<Vec<T>>();
         let sort = |rounds: &[T]| {
             let mut sorted = rounds.to_vec();

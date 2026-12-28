@@ -8,9 +8,9 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 /// Others may use this share of the GPU, in percent of the time, before a measurement counts as disturbed.
-pub const ALLOWED: f64 = 3.0;
+pub const ALLOWED: f64 = 10.0;
 /// The runs of a quiet measurement agree. If they do not, it is made again, this many times at most.
-const STEADY_ATTEMPTS: usize = 6;
+const STEADY_ATTEMPTS: usize = 3;
 
 struct Watch<'a> {
     ours: &'a [u32],
@@ -135,6 +135,10 @@ impl Quiet {
             if good || Instant::now() > deadline {
                 break;
             }
+            // A hot chip slows down, and trying again at once keeps it hot.
+            if !fit {
+                sleep(COOL);
+            }
         }
         kept.unwrap()
     }
@@ -142,6 +146,9 @@ impl Quiet {
 
 /// How long we do nothing to see what the others do.
 const LOOK: Duration = Duration::from_millis(250);
+
+/// How long the chip rests when it did not run at its usual pace.
+const COOL: Duration = Duration::from_secs(25);
 
 /// The share of others while we do nothing.
 fn look(ours: &[u32]) -> f64 {

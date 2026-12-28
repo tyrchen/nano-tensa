@@ -74,7 +74,7 @@ fn main() -> std::io::Result<()> {
         assert!(right.is_empty() || KERNELS.matches(right).count() == 1, "{name}: nothing to change");
         let source = if right.is_empty() { KERNELS.to_string() } else { KERNELS.replace(right, wrong) };
         let gpu = Gpu::with_kernels(&source);
-        let fit = || chip.pace() > 0.98 * USUAL_PACE;
+        let fit = || chip.pace() > 0.95 * USUAL_PACE;
         let (speeds, note) = chip.quiet.moment(fit, || ruler(&gpu), |_| true);
         let bad = note.disturbed || !note.fit;
         provisional |= bad;

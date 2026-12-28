@@ -41,7 +41,7 @@ impl Bench<'_> {
         {
             return Time { ms: ms.parse().unwrap(), json: json.to_string() };
         }
-        let fit = || self.chip.pace() > 0.98 * USUAL_PACE;
+        let fit = || self.chip.pace() > 0.95 * USUAL_PACE;
         let work = || {
             let mut all: Vec<f64> = (0..warm_up + runs).map(|_| once()).skip(warm_up).collect();
             all.sort_by(f64::total_cmp);

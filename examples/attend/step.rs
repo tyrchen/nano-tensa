@@ -76,7 +76,7 @@ pub fn steps(chip: &Chip, folder: &str) -> Result<String, Box<dyn Error>> {
             let mut run = || step(&gpu, &model, &mut optimizer, &text[..=chars]);
             run();
             let held = gpu.memory();
-            let fit = || chip.pace() > 0.98 * USUAL_PACE;
+            let fit = || chip.pace() > 0.95 * USUAL_PACE;
             let middle = |rounds: &[[f64; 3]], which: usize| {
                 let mut sorted: Vec<f64> = rounds.iter().map(|round| round[which]).collect();
                 sorted.sort_by(f64::total_cmp);

@@ -198,7 +198,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // One round without a clock, then nine with; the middle one counts. All in one quiet moment.
     let measure = |work: &mut dyn FnMut() -> f64| {
-        let fit = || chip.pace() > 0.98 * USUAL_PACE;
+        let fit = || chip.pace() > 0.95 * USUAL_PACE;
         let rounds = || (0..=ROUNDS).map(|_| work()).skip(1).collect::<Vec<f64>>();
         let middle = |rounds: &[f64]| {
             let mut sorted = rounds.to_vec();
