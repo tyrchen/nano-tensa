@@ -1,0 +1,137 @@
+{
+ "start_files": {
+  "drop.metal": "src/drop.metal",
+  "dice.rs": "src/dice.rs",
+  "crowd.rs": "src/crowd.rs",
+  "model.rs": "src/model.rs",
+  "chat.rs": "src/chat.rs"
+ },
+ "wrong": [
+  {
+   "name": "whoever stays is not made louder",
+   "file": "src/drop.metal",
+   "right": "x / dice[1] : 0",
+   "wrong": "x : 0",
+   "caught_by": "blank_1_the_sum_stays"
+  },
+  {
+   "name": "the others stay: keep and drop are mixed up",
+   "file": "src/drop.metal",
+   "right": "share < dice[1]",
+   "wrong": "share >= dice[1]",
+   "caught_by": "blank_1_the_sum_stays"
+  },
+  {
+   "name": "the place takes no part: a whole row stays or goes",
+   "file": "src/drop.metal",
+   "right": "stir(i ^ stir(as_type<uint>(dice[0])))",
+   "wrong": "stir(stir(as_type<uint>(dice[0])))",
+   "caught_by": "blank_1_the_sum_stays"
+  },
+  {
+   "name": "the seed is read as a float",
+   "file": "src/drop.metal",
+   "right": "as_type<uint>(dice[0])",
+   "wrong": "uint(dice[0])",
+   "caught_by": "blank_1_the_slow_version_says_the_same"
+  },
+  {
+   "name": "the way back throws dice of its own",
+   "file": "src/dice.rs",
+   "right": "vec![(a, throw(gpu, dy))]",
+   "wrong": "{\n            let more = gpu.ids(&[7, 0.5f32.to_bits()]);\n            let dx = gpu.empty(dy.shape);\n            gpu.run(\"drop\", &[dy, &more, &dx], &[], [dy.len(), 1, 1]);\n            vec![(a, dx)]\n        }",
+   "caught_by": "blank_2_the_slope_is_the_gradient"
+  },
+  {
+   "name": "the way back lets everything through",
+   "file": "src/dice.rs",
+   "right": "vec![(a, throw(gpu, dy))]",
+   "wrong": "vec![(a, dy.clone())]",
+   "caught_by": "blank_2_what_was_dropped_gets_no_gradient"
+  },
+  {
+   "name": "the same dice in every place of the model",
+   "file": "src/dice.rs",
+   "right": "        dice.seed += 1;\n",
+   "wrong": "",
+   "caught_by": "blank_2_every_throw_has_a_seed_of_its_own"
+  },
+  {
+   "name": "the fused kernel takes the row for the place",
+   "file": "src/fuse.rs",
+   "right": "\"keep_or_drop(A, D, i)\"",
+   "wrong": "\"keep_or_drop(A, D, i / 16)\"",
+   "caught_by": "blank_1_the_slow_version_says_the_same"
+  },
+  {
+   "name": "the recording is played as it was made",
+   "file": "src/crowd.rs",
+   "right": "let change = Change { tensors: &tensors, ..Change::default() };",
+   "wrong": "let change = Change::default();",
+   "caught_by": "blank_3_a_played_pass_is_the_same"
+  },
+  {
+   "name": "the places of the recording are kept",
+   "file": "src/crowd.rs",
+   "right": "recording.uploads.iter().zip(&uploads).collect();",
+   "wrong": "recording.uploads.iter().zip(&uploads).enumerate().filter(|(n, _)| *n != 1).map(|(_, x)| x).collect();",
+   "caught_by": "blank_3_a_played_pass_is_the_same"
+  },
+  {
+   "name": "two passes with other lists count as alike",
+   "file": "src/crowd.rs",
+   "right": "[0, 4, 5].map(|i| rows.uploads[i].len())",
+   "wrong": "[0, 5, 5].map(|i| rows.uploads[i].len() / 2)",
+   "caught_by": "blank_3_a_played_pass_is_the_same"
+  },
+  {
+   "name": "the floor of the family, not of the file",
+   "file": "src/model.rs",
+   "right": "Habits { floor, ..family }",
+   "wrong": "family",
+   "caught_by": "blank_4_the_other_family_matches_its_own_library"
+  },
+  {
+   "name": "points of the other family are half a row apart",
+   "file": "src/model.rs",
+   "right": "Habits { key_norms: false, neighbours: true, floor: 1e-5 }",
+   "wrong": "Habits { key_norms: false, neighbours: false, floor: 1e-5 }",
+   "caught_by": "blank_4_the_other_family_matches_its_own_library"
+  },
+  {
+   "name": "a model with a bias is opened",
+   "file": "src/model.rs",
+   "right": "[\"use_sliding_window\", \"use_bias\", \"attention_bias\"]",
+   "wrong": "[\"use_sliding_window\", \"attention_bias\"]",
+   "caught_by": "blank_4_what_we_cannot_do_is_refused"
+  },
+  {
+   "name": "every unknown family is taken for the first one",
+   "file": "src/model.rs",
+   "right": "                _ => return None,",
+   "wrong": "                _ => Habits::QWEN3,",
+   "caught_by": "blank_4_what_we_cannot_do_is_refused"
+  },
+  {
+   "name": "no mark behind an answer",
+   "file": "src/chat.rs",
+   "right": "                page.push(words.mark(\"<|end_of_sentence|>\"));\n",
+   "wrong": "",
+   "caught_by": "blank_5_the_page_of_the_other_family"
+  },
+  {
+   "name": "every line is cut into tokens by itself",
+   "file": "src/chat.rs",
+   "right": "\"user\" => text += &format!(\"User: {said}\\n\"),",
+   "wrong": "\"user\" => page.extend(words.encode(&format!(\"User: {said}\\n\"))),",
+   "caught_by": "blank_5_the_page_of_the_other_family"
+  },
+  {
+   "name": "no space after the last word",
+   "file": "src/chat.rs",
+   "right": "page.extend(words.encode(&(text + \"Assistant: \")));",
+   "wrong": "page.extend(words.encode(&(text + \"Assistant:\")));",
+   "caught_by": "blank_5_the_page_of_the_other_family"
+  }
+ ]
+}
