@@ -1,0 +1,13 @@
+{"date":"2026-12-27 22:36","machine":"Apple M5 Pro","macos":"27.0.1","commit":"e10-11-g0ace559-dirty",
+"provisional":false,"examples":8,"rows":[
+{"what":"all weights learn",
+ "wall":{"ms":423.99738,"runs_ms":[418.95808,419.77912,420.98208,423.99738,425.17296,427.16875,430.52887],"others_percent":[9.07,6.32,0.89],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+ "gpu":{"ms":420.12875,"runs_ms":[413.46217,415.61638,419.88233,420.12875,421.93050,426.17525,428.44179],"others_percent":[0.20,4.27,5.44],"attempts":2,"full_pace":true,"steady":true,"provisional":false}},
+{"what":"q and v",
+ "wall":{"ms":271.20175,"runs_ms":[268.02204,269.09854,270.59596,271.20175,271.85300,274.72171,276.72454],"others_percent":[2.87,1.92,9.17],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+ "gpu":{"ms":278.85850,"runs_ms":[274.03950,277.96371,278.82021,278.85850,282.03917,289.18425,292.89717],"others_percent":[1.40,9.83,4.53],"attempts":8,"full_pace":true,"steady":true,"provisional":false}},
+{"what":"q and v, beside 4 bits",
+ "wall":{"ms":303.51808,"runs_ms":[298.75379,301.18042,303.05504,303.51808,304.42837,304.47800,306.71171],"others_percent":[5.26,3.49,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+ "gpu":{"ms":307.36392,"runs_ms":[303.00029,303.07017,306.97129,307.36392,307.82325,308.06829,312.65583],"others_percent":[1.79,3.84,3.69],"attempts":4,"full_pace":true,"steady":true,"provisional":false}}
+]
+}

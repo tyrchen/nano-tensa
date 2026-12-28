@@ -7,6 +7,7 @@
 //!   cargo run --release --example tune -- check <folder> <4-bit folder>        # is it right? film/tune-check.json
 //!   cargo run --release --example tune -- run <folder> <4-bit folder> <answers of episode 5> [minutes]
 //!                                                                              # teach and judge: film/tune.json
+//!   cargo run --release --example tune -- ask <folder> <small file> <four characters>  # one more poem
 //!   cargo run --release --example tune -- time <folder> <4-bit folder> [now]   # how long a step takes: film/tune-time.json
 //!   sh examples/tune/measure.sh <folder> <4-bit folder> <answers of episode 5> # the last two, and the numbers of the episode
 //!
@@ -83,6 +84,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["data"] => data(),
         ["count", folder, four] => count::count(folder, four),
         ["look", folder] => run::look(folder),
+        ["ask", folder, small, heads] => run::ask(folder, small, heads),
         ["check", folder, four] => check::check(folder, four),
         ["time", folder, four] => time::time(folder, four, false),
         ["time", folder, four, "now"] => time::time(folder, four, true),

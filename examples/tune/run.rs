@@ -448,3 +448,21 @@ pub fn run(folder: &str, four: &str, answers: &str, minutes: Option<f64>) -> Res
         ),
     )
 }
+
+/// One more poem from what was taught: first in the words of the lessons, then in three it has never seen. film/ keeps
+/// nothing of it.
+pub fn ask(folder: &str, small_part: &str, heads: &str) -> Result<()> {
+    let lab = Lab::new(folder, None)?;
+    let mut model = Model::open(&lab.gpu, folder)?;
+    small::load(&lab.gpu, &mut model, small_part)?;
+    let again = || Ok(Model { config: model.config, weights: model.weights.clone() });
+    let some = Skill::Poem.split().last[0].clone();
+    let ways = [5, 7].map(|width| (0..=3).map(move |way| ask_for_poem(width, heads, way)));
+    let tasks: Vec<Task> =
+        ways.into_iter().flatten().map(|question| Task { question, ..some.clone() }).collect();
+    let answers = lab.ask(&format!("ask-{heads}"), &again, (Ask::Plain, &[]), &tasks)?;
+    for (task, answer) in tasks.iter().zip(answers) {
+        println!("{}\n    {answer}", task.question);
+    }
+    Ok(())
+}
