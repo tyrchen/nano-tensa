@@ -1,0 +1,89 @@
+{
+ "program": "matvec",
+ "ok": true,
+ "quick": false,
+ "date": "2026-12-28 02:48 UTC",
+ "card": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+ "driver": "580.82.07",
+ "cuda": "13.0",
+ "sm": 120,
+ "memory_mib": 97887.0,
+ "power_limit_w": "600.00",
+ "commit": "89cfa4dbb02a",
+ "sources_sha256": {
+  "matvec.cu": "f8ac967f6ff1a48640a7cb44307e380d522b74c9711db2539f0e6ed6a720b3b7",
+  "common.h": "6cc7646a7489a2b8e1238c4ececc86dc2be78dba3b2357eaa93dab0010d3cf47",
+  "gaps.h": "85c7f5cc56cba947556fc7415791aa458f7d93043f9b1596ad86c9681db165b2",
+  "problem.h": "5d33625c8c295bf9e4dff5e9bf413eb0922e69113b950e471abf06ce8ce487c2",
+  "product.h": "777e950f023c8d5596b53de0111f82de14d1c1ebe126415058ea750fec4d6a1f",
+  "tensor_core.h": "70e904e76847c55a2a69e2105ebf339e0dd5a6e0b3e2405e08cb5c9be72ead4d"
+ },
+ "commands": [
+  "/usr/local/cuda/bin/nvcc -O3 -std=c++17 -arch=sm_120 -DSM=120 -I/content/colt/jobs/8ea95a09/nano/examples/cuda examples/cuda/matvec.cu -o out/cuda/matvec",
+  "/usr/local/cuda/bin/nvcc -O3 -std=c++17 -arch=sm_120 -DSM=120 -I/content/colt/jobs/8ea95a09/nano/examples/cuda -DPLANT examples/cuda/matvec.cu -o out/cuda/matvec-planted",
+  "out/cuda/matvec check",
+  "out/cuda/matvec-planted check",
+  "out/cuda/matvec measure out/cuda/matvec.json"
+ ],
+ "published": {
+  "fp16_tensor_tflops_without_sparsity": 1000,
+  "fp32_tflops": 120,
+  "memory_gb_per_s": 1597,
+  "pages": [
+   "https://www.nvidia.com/en-us/data-center/rtx-pro-6000-blackwell-server-edition/"
+  ]
+ },
+ "warm_up": "5 runs or more, until 0.3 s of work is done",
+ "checks": {
+  "right": [
+   "right matvec fp32 for 1",
+   "right matvec fp32 for 64",
+   "right matvec fp16 for 1",
+   "right matvec fp16 for 64",
+   "right matvec fp16 in plain order for 1",
+   "right matvec 4 bit for 1",
+   "right matvec 4 bit for 64",
+   "right matvec 4 bit in plain order for 1",
+   "0 of 8 checks found a difference"
+  ],
+  "planted": [
+   "WRONG matvec fp32 for 1",
+   "WRONG matvec fp32 for 64",
+   "WRONG matvec fp16 for 1",
+   "WRONG matvec fp16 for 64",
+   "WRONG matvec fp16 in plain order for 1",
+   "WRONG matvec 4 bit for 1",
+   "WRONG matvec 4 bit for 64",
+   "WRONG matvec 4 bit in plain order for 1",
+   "8 of 8 checks found a difference"
+  ]
+ },
+ "result": [
+  {"what": "matvec", "weights": "fp32", "order": "as read", "people": 1, "rows": 131072, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 32, "billion_weights_per_s": 382.8317, "gflops": 765.6634, "vectors_per_s": 713.0796, "timed_result_checked": true, "median_ms": 1.402368, "gb_per_s": 1531.327, "ms": [1.402336, 1.403408, 1.403392, 1.401376, 1.401376, 1.4024, 1.401408, 1.4024, 1.402368, 1.403424, 1.402336, 1.401344, 1.403424, 1.401376, 1.402432]},
+  {"what": "matvec", "weights": "fp32", "order": "as read", "people": 2, "rows": 131072, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 32, "billion_weights_per_s": 383.1071, "gflops": 1532.428, "vectors_per_s": 1427.185, "timed_result_checked": true, "median_ms": 1.40136, "gb_per_s": 1532.428, "ms": [1.4024, 1.400352, 1.402384, 1.40088, 1.402384, 1.401312, 1.402416, 1.401328, 1.40128, 1.40136, 1.40192, 1.402368, 1.40136, 1.4024, 1.400368]},
+  {"what": "matvec", "weights": "fp32", "order": "as read", "people": 4, "rows": 131072, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 32, "billion_weights_per_s": 382.2647, "gflops": 3058.118, "vectors_per_s": 2848.094, "timed_result_checked": true, "median_ms": 1.404448, "gb_per_s": 1529.059, "ms": [1.405472, 1.402912, 1.402928, 1.4044, 1.403424, 1.404448, 1.40448, 1.404464, 1.404976, 1.403952, 1.40344, 1.404448, 1.404448, 1.404448, 1.403456]},
+  {"what": "matvec", "weights": "fp32", "order": "as read", "people": 8, "rows": 131072, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 32, "billion_weights_per_s": 336.7161, "gflops": 5387.457, "vectors_per_s": 5017.461, "timed_result_checked": true, "median_ms": 1.594432, "gb_per_s": 1346.864, "ms": [1.602064, 1.600144, 1.592976, 1.604256, 1.595008, 1.59504, 1.58984, 1.592976, 1.589872, 1.593936, 1.595024, 1.592992, 1.592384, 1.594432, 1.596048]},
+  {"what": "matvec", "weights": "fp32", "order": "as read", "people": 16, "rows": 131072, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 32, "billion_weights_per_s": 371.1732, "gflops": 11877.54, "vectors_per_s": 11061.82, "timed_result_checked": true, "median_ms": 1.446416, "gb_per_s": 1484.693, "ms": [1.447488, 1.4444, 1.445952, 1.446416, 1.446464, 1.446448, 1.44752, 1.44744, 1.445408, 1.446384, 1.44744, 1.44544, 1.447488, 1.44544, 1.445456]},
+  {"what": "matvec", "weights": "fp32", "order": "as read", "people": 32, "rows": 131072, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 32, "billion_weights_per_s": 180.9918, "gflops": 11583.47, "vectors_per_s": 10787.95, "timed_result_checked": true, "median_ms": 2.966272, "gb_per_s": 723.9672, "ms": [2.964096, 2.965984, 2.966656, 2.966048, 2.966176, 2.966976, 2.967936, 2.968384, 2.964128, 2.96752, 2.966272, 2.96608, 2.967232, 2.964288, 2.968096]},
+  {"what": "matvec", "weights": "fp32", "order": "as read", "people": 64, "rows": 131072, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 32, "billion_weights_per_s": 150.4575, "gflops": 19258.56, "vectors_per_s": 17935.93, "timed_result_checked": true, "median_ms": 3.568256, "gb_per_s": 601.8301, "ms": [3.568608, 3.56832, 3.568192, 3.570304, 3.568224, 3.566112, 3.565856, 3.568256, 3.570176, 3.568096, 3.568352, 3.5664, 3.568256, 3.566176, 3.56832]},
+  {"what": "matvec", "weights": "fp16", "order": "plain", "people": 1, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 765.9081, "gflops": 1531.816, "vectors_per_s": 713.3075, "timed_result_checked": true, "median_ms": 1.40192, "gb_per_s": 1531.816, "ms": [1.402368, 1.402368, 1.399296, 1.402368, 1.403424, 1.40136, 1.40192, 1.401344, 1.40136, 1.400368, 1.401904, 1.40192, 1.402912, 1.401312, 1.403968]},
+  {"what": "matvec", "weights": "fp16", "order": "plain", "people": 16, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 380.6645, "gflops": 12181.26, "vectors_per_s": 5672.343, "timed_result_checked": true, "median_ms": 2.820704, "gb_per_s": 761.329, "ms": [2.822592, 2.820576, 2.820736, 2.820704, 2.818784, 2.820352, 2.818624, 2.820864, 2.818688, 2.822688, 2.820928, 2.82064, 2.820864, 2.822592, 2.818848]},
+  {"what": "matvec", "weights": "fp16", "order": "as read", "people": 1, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 766.7131, "gflops": 1533.426, "vectors_per_s": 714.0572, "timed_result_checked": true, "median_ms": 1.400448, "gb_per_s": 1533.426, "ms": [1.400464, 1.401472, 1.3984, 1.40144, 1.40248, 1.401472, 1.400448, 1.3984, 1.399856, 1.398416, 1.39992, 1.401472, 1.399856, 1.40192, 1.399392]},
+  {"what": "matvec", "weights": "fp16", "order": "as read", "people": 2, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 765.0611, "gflops": 3060.244, "vectors_per_s": 1425.037, "timed_result_checked": true, "median_ms": 1.403472, "gb_per_s": 1530.122, "ms": [1.403568, 1.402928, 1.40352, 1.40456, 1.404544, 1.402512, 1.402512, 1.403472, 1.402928, 1.40456, 1.403056, 1.40456, 1.402464, 1.403536, 1.402464]},
+  {"what": "matvec", "weights": "fp16", "order": "as read", "people": 4, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 761.7611, "gflops": 6094.089, "vectors_per_s": 2837.781, "timed_result_checked": true, "median_ms": 1.409552, "gb_per_s": 1523.522, "ms": [1.410112, 1.40952, 1.409552, 1.409584, 1.409552, 1.411648, 1.410064, 1.411152, 1.408464, 1.409536, 1.409584, 1.4096, 1.408544, 1.409056, 1.409456]},
+  {"what": "matvec", "weights": "fp16", "order": "as read", "people": 8, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 753.4734, "gflops": 12055.57, "vectors_per_s": 5613.815, "timed_result_checked": true, "median_ms": 1.425056, "gb_per_s": 1506.947, "ms": [1.425072, 1.426, 1.426096, 1.427104, 1.425056, 1.424032, 1.423008, 1.426048, 1.425056, 1.42608, 1.423984, 1.429568, 1.425024, 1.42288, 1.424]},
+  {"what": "matvec", "weights": "fp16", "order": "as read", "people": 16, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 422.0206, "gflops": 13504.66, "vectors_per_s": 6288.596, "timed_result_checked": true, "median_ms": 2.544288, "gb_per_s": 844.0411, "ms": [2.543936, 2.54464, 2.544448, 2.544256, 2.544352, 2.541984, 2.544384, 2.542176, 2.544288, 2.544192, 2.544192, 2.54432, 2.544416, 2.544352, 2.542368]},
+  {"what": "matvec", "weights": "fp16", "order": "as read", "people": 32, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 190.0972, "gflops": 12166.22, "vectors_per_s": 5665.337, "timed_result_checked": true, "median_ms": 5.648384, "gb_per_s": 380.1943, "ms": [5.649952, 5.649888, 5.649824, 5.647904, 5.648064, 5.647872, 5.647904, 5.648384, 5.647872, 5.648, 5.649856, 5.648032, 5.650144, 5.649984, 5.649792]},
+  {"what": "matvec", "weights": "fp16", "order": "as read", "people": 64, "rows": 262144, "cols": 4096, "weight_bytes": 2147484000.0, "bits_per_weight": 16, "billion_weights_per_s": 117.2953, "gflops": 15013.8, "vectors_per_s": 6991.345, "timed_result_checked": true, "median_ms": 9.154176, "gb_per_s": 234.5906, "ms": [9.153952, 9.154272, 9.15424, 9.154176, 9.153888, 9.154272, 9.154304, 9.154208, 9.155904, 9.152288, 9.15408, 9.152224, 9.154112, 9.152288, 9.15424]},
+  {"what": "matvec", "weights": "4 bit", "order": "plain", "people": 1, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 1764.676, "gflops": 3529.352, "vectors_per_s": 410.8706, "timed_result_checked": true, "median_ms": 2.433856, "gb_per_s": 992.6303, "ms": [2.434144, 2.435456, 2.434176, 2.43344, 2.43408, 2.433536, 2.433792, 2.433856, 2.43552, 2.433728, 2.433792, 2.433504, 2.435616, 2.433856, 2.433824]},
+  {"what": "matvec", "weights": "4 bit", "order": "plain", "people": 16, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 111.386, "gflops": 3564.353, "vectors_per_s": 414.9453, "timed_result_checked": true, "median_ms": 38.5593, "gb_per_s": 62.65465, "ms": [38.5593, 38.55754, 38.55888, 38.56131, 38.55725, 38.55907, 38.55994, 38.56003, 38.55978, 38.56176, 38.55914, 38.55779, 38.55718, 38.55975, 38.56349]},
+  {"what": "matvec", "weights": "4 bit", "order": "as read", "people": 1, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 2707.668, "gflops": 5415.335, "vectors_per_s": 630.428, "timed_result_checked": true, "median_ms": 1.586224, "gb_per_s": 1523.063, "ms": [1.584768, 1.586848, 1.585824, 1.585808, 1.585808, 1.585808, 1.586224, 1.589312, 1.585792, 1.587264, 1.588256, 1.587264, 1.586256, 1.5868, 1.586224]},
+  {"what": "matvec", "weights": "4 bit", "order": "as read", "people": 2, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 2679.21, "gflops": 10716.84, "vectors_per_s": 1247.605, "timed_result_checked": true, "median_ms": 1.603072, "gb_per_s": 1507.056, "ms": [1.603104, 1.602112, 1.602096, 1.603056, 1.603632, 1.604128, 1.603072, 1.602608, 1.603088, 1.60208, 1.603072, 1.604144, 1.604112, 1.60312, 1.601056]},
+  {"what": "matvec", "weights": "4 bit", "order": "as read", "people": 4, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 2365.549, "gflops": 18924.4, "vectors_per_s": 2203.09, "timed_result_checked": true, "median_ms": 1.815632, "gb_per_s": 1330.622, "ms": [1.815088, 1.816656, 1.816128, 1.815024, 1.815632, 1.815072, 1.81664, 1.81768, 1.815104, 1.816112, 1.814064, 1.817136, 1.81456, 1.81456, 1.81608]},
+  {"what": "matvec", "weights": "4 bit", "order": "as read", "people": 8, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 1217.648, "gflops": 19482.37, "vectors_per_s": 2268.047, "timed_result_checked": true, "median_ms": 3.527264, "gb_per_s": 684.9272, "ms": [3.527328, 3.527264, 3.527488, 3.527072, 3.5272, 3.52736, 3.52736, 3.525056, 3.525248, 3.527424, 3.525344, 3.527168, 3.52928, 3.525344, 3.527328]},
+  {"what": "matvec", "weights": "4 bit", "order": "as read", "people": 16, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 392.4862, "gflops": 12559.56, "vectors_per_s": 1462.125, "timed_result_checked": true, "median_ms": 10.94298, "gb_per_s": 220.7735, "ms": [10.94115, 10.94326, 10.94282, 10.9431, 10.9432, 10.94285, 10.94288, 10.94291, 10.94358, 10.94355, 10.94285, 10.94326, 10.94298, 10.9431, 10.94288]},
+  {"what": "matvec", "weights": "4 bit", "order": "as read", "people": 32, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 238.6144, "gflops": 15271.32, "vectors_per_s": 1777.816, "timed_result_checked": true, "median_ms": 17.99962, "gb_per_s": 134.2206, "ms": [17.99968, 18.00125, 17.99741, 17.99939, 17.9991, 17.99747, 17.99949, 17.99958, 17.9993, 18.00118, 18.0015, 17.99962, 17.99971, 18.00198, 18.00115]},
+  {"what": "matvec", "weights": "4 bit", "order": "as read", "people": 64, "rows": 1048576, "cols": 4096, "weight_bytes": 2415919000.0, "bits_per_weight": 4.5, "billion_weights_per_s": 117.0907, "gflops": 14987.6, "vectors_per_s": 1744.787, "timed_result_checked": true, "median_ms": 36.6807, "gb_per_s": 65.86349, "ms": [36.67683, 36.67891, 36.67862, 36.68224, 36.68243, 36.68426, 36.6807, 36.68426, 36.68157, 36.68007, 36.68259, 36.68442, 36.6777, 36.68013, 36.67869]}
+ ],
+ "sampled": {"columns": ["seconds", "clocks.sm", "clocks.mem", "power.draw", "temperature.gpu", "utilization.gpu"], "rows": [[0.0, 2340.0, 12481.0, 78.42, 37.0, 4.0], [0.3, 2340.0, 12481.0, 145.38, 41.0, 99.0], [0.6, 2347.0, 12481.0, 232.73, 42.0, 99.0], [0.8, 2355.0, 12481.0, 312.42, 43.0, 99.0], [1.1, 2355.0, 12481.0, 400.92, 44.0, 99.0], [1.3, 2355.0, 12481.0, 421.31, 44.0, 100.0], [1.6, 2370.0, 12481.0, 427.39, 43.0, 99.0], [1.8, 2407.0, 12481.0, 444.07, 46.0, 99.0], [2.0, 2422.0, 12481.0, 444.88, 46.0, 100.0], [2.2, 2422.0, 12481.0, 438.59, 46.0, 100.0], [2.4, 2422.0, 12481.0, 469.85, 50.0, 100.0], [2.7, 2422.0, 12481.0, 469.15, 45.0, 87.0], [2.9, 2422.0, 12481.0, 446.75, 44.0, 99.0], [3.1, 2415.0, 12481.0, 455.51, 48.0, 100.0], [3.4, 2422.0, 12481.0, 432.92, 45.0, 100.0], [3.6, 2422.0, 12481.0, 400.27, 44.0, 99.0], [3.9, 2415.0, 12481.0, 405.69, 44.0, 100.0], [4.1, 2422.0, 12481.0, 397.46, 46.0, 99.0], [4.4, 2422.0, 12481.0, 400.91, 46.0, 99.0], [4.6, 2422.0, 12481.0, 431.67, 48.0, 100.0], [4.8, 2422.0, 12481.0, 451.79, 49.0, 100.0], [5.0, 2422.0, 12481.0, 467.3, 49.0, 100.0], [5.3, 2422.0, 12481.0, 467.08, 49.0, 100.0], [5.5, 2422.0, 12481.0, 454.68, 49.0, 100.0], [5.7, 2422.0, 12481.0, 453.55, 51.0, 100.0], [5.9, 2422.0, 12481.0, 442.04, 47.0, 68.0], [6.1, 2422.0, 12481.0, 437.1, 48.0, 100.0], [6.3, 2422.0, 12481.0, 417.79, 46.0, 99.0], [6.6, 2422.0, 12481.0, 372.87, 45.0, 100.0], [6.8, 2422.0, 12481.0, 314.38, 45.0, 100.0], [7.0, 2422.0, 12481.0, 274.12, 45.0, 100.0], [7.2, 2415.0, 12481.0, 252.47, 48.0, 83.0], [7.5, 2422.0, 12481.0, 315.22, 49.0, 100.0], [7.7, 2422.0, 12481.0, 396.16, 52.0, 100.0], [8.0, 2400.0, 12481.0, 489.49, 54.0, 98.0], [8.2, 2400.0, 12481.0, 566.28, 54.0, 100.0], [8.4, 2250.0, 12481.0, 585.29, 54.0, 98.0], [8.6, 2400.0, 12481.0, 589.88, 55.0, 91.0], [8.8, 2422.0, 12481.0, 546.79, 51.0, 100.0], [9.0, 2422.0, 12481.0, 491.35, 50.0, 100.0], [9.3, 2422.0, 12481.0, 442.49, 51.0, 100.0], [9.5, 2422.0, 12481.0, 401.08, 51.0, 100.0], [9.7, 2422.0, 12481.0, 377.12, 52.0, 100.0], [9.9, 2422.0, 12481.0, 401.46, 53.0, 100.0], [10.1, 2422.0, 12481.0, 428.77, 54.0, 100.0], [10.3, 2422.0, 12481.0, 449.61, 54.0, 100.0], [10.6, 2422.0, 12481.0, 468.38, 54.0, 100.0]]}
+}
