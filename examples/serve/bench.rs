@@ -35,7 +35,7 @@ impl Bench<'_> {
             return (numbers.split(' ').map(|x| x.parse().unwrap()).collect(), json.to_string());
         }
         let [warm_up, runs] = if self.trial { [0, 1] } else { [warm_up, runs] };
-        let fit = || self.chip.pace() > 0.98 * USUAL_PACE;
+        let fit = || self.chip.pace() > 0.95 * USUAL_PACE;
         let work = || {
             let mut all: Vec<Vec<f64>> = (0..warm_up + runs).map(|_| once()).skip(warm_up).collect();
             all.sort_by(|a, b| a[0].total_cmp(&b[0]));
