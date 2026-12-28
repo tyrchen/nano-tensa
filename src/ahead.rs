@@ -94,7 +94,7 @@ impl<'a> Writer<'a> {
 /// What the model must know about a place in the text: the angles, or the number of the place.
 pub fn place(gpu: &Gpu, model: &Model, at: usize) -> Tensor {
     match model.config.parts {
-        Parts::Qwen3 { head_width, slowest, .. } => angles(gpu, at, 1, head_width, slowest),
+        Parts::Open { head_width, slowest, .. } => angles(gpu, at, 1, head_width, slowest),
         Parts::Small => gpu.ids(&[at as u32]),
     }
 }

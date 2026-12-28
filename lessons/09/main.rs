@@ -17,6 +17,8 @@ mod bench;
 mod chat;
 #[path = "../../src/data.rs"]
 mod data;
+#[path = "../../src/dice.rs"]
+mod dice;
 #[cfg_attr(feature = "solution", path = "../../src/four.rs")]
 mod four;
 #[path = "../../src/fuse.rs"]

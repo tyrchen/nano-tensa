@@ -5,7 +5,7 @@ use nano_tensa::crowd::block_bytes;
 use nano_tensa::data::Rng;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
-use nano_tensa::model::{Config, Model, Parts};
+use nano_tensa::model::{Config, Habits, Model, Parts};
 use nano_tensa::server::serve;
 use nano_tensa::words::Words;
 use nano_tensa::write::{pick, write};
@@ -20,7 +20,7 @@ const CONFIG: Config = Config {
     dim: 64,
     heads: 4,
     layers: 2,
-    parts: Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 96, slowest: 1e4 },
+    parts: Parts::Open { key_heads: 2, head_width: 16, wide: 96, slowest: 1e4, habits: Habits::QWEN3 },
 };
 
 fn words() -> Words {

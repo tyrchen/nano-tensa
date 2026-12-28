@@ -17,6 +17,8 @@ mod bench;
 mod chat;
 #[path = "../../src/data.rs"]
 mod data;
+#[path = "../../src/dice.rs"]
+mod dice;
 #[path = "../../src/four.rs"]
 mod four;
 #[path = "../../src/fuse.rs"]
@@ -52,7 +54,7 @@ mod write;
 
 use data::Rng;
 use gpu::Gpu;
-use model::{Config, Model, Parts};
+use model::{Config, Habits, Model, Parts};
 use tape::Tape;
 use tune::{Example, Plan, Tuner, evaluate, forward_loss, gather, teach};
 
@@ -62,7 +64,7 @@ const TINY: Config = Config {
     dim: 32,
     heads: 4,
     layers: 2,
-    parts: Parts::Qwen3 { key_heads: 2, head_width: 12, wide: 64, slowest: 10_000.0 },
+    parts: Parts::Open { key_heads: 2, head_width: 12, wide: 64, slowest: 10_000.0, habits: Habits::QWEN3 },
 };
 
 /// Texts of different length without any sense. The first few tokens of each are the question.

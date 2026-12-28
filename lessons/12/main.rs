@@ -17,6 +17,8 @@ mod bench;
 mod chat;
 #[path = "../../src/data.rs"]
 mod data;
+#[path = "../../src/dice.rs"]
+mod dice;
 #[path = "../../src/four.rs"]
 mod four;
 #[path = "../../src/fuse.rs"]
@@ -52,7 +54,7 @@ mod write;
 
 use ahead::Writer;
 use gpu::Gpu;
-use model::{Config, Model, Parts};
+use model::{Config, Habits, Model, Parts};
 use replay::Line;
 use timeline::now;
 
@@ -63,7 +65,7 @@ const CONFIG: Config = Config {
     dim: 512,
     heads: 8,
     layers: 12,
-    parts: Parts::Qwen3 { key_heads: 4, head_width: 64, wide: 1536, slowest: 1e6 },
+    parts: Parts::Open { key_heads: 4, head_width: 64, wide: 1536, slowest: 1e6, habits: Habits::QWEN3 },
 };
 
 /// Milliseconds for a token, the middle one of five tries with 200 tokens each.

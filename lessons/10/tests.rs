@@ -4,7 +4,7 @@
 use crate::attention::{Attention, FEW, Place, SHORT, Way, append, backward, choose, forward};
 use crate::data::Rng;
 use crate::gpu::{Gpu, Tensor};
-use crate::model::{Config, Model, Parts};
+use crate::model::{Config, Habits, Model, Parts};
 use crate::tape::Tape;
 use crate::{ENGINE, gpu_with, my_gpu};
 
@@ -315,7 +315,7 @@ fn blank_5_the_shape_decides() {
 #[test]
 fn a_whole_model_says_the_same() {
     let gpu = my_gpu();
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 50, context: 64, dim: 32, heads: 4, layers: 2, parts };
     let model = Model::new(&gpu, config, 1);
     let ids: Vec<u32> = (0..40).map(|i| i * 7 % 50).collect();

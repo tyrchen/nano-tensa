@@ -5,7 +5,7 @@ use crate::data::{PADDING, Rng};
 use crate::four::squeeze;
 use crate::gpu::{Gpu, Tensor};
 use crate::json::Json;
-use crate::model::{Config, Model, Parts};
+use crate::model::{Config, Habits, Model, Parts};
 use crate::small::{self, Pair};
 use crate::tape::{Tape, Var};
 use crate::tune::{Example, Plan, Tuner, add_up, batch, cut, evaluate, gather, leaks, teach};
@@ -233,11 +233,12 @@ fn numbers(json: &Json) -> Vec<f32> {
 fn all_match_torch() {
     let json = Json::parse(include_str!("reference.json")).unwrap();
     let size = |name: &str| json["sizes"][name].number().unwrap() as usize;
-    let parts = Parts::Qwen3 {
+    let parts = Parts::Open {
         key_heads: size("num_key_value_heads"),
         head_width: size("head_dim"),
         wide: size("intermediate_size"),
         slowest: json["slowest"].number().unwrap(),
+        habits: Habits::QWEN3,
     };
     let config = Config {
         vocab: size("vocab_size"),
@@ -282,7 +283,7 @@ fn all_learn_and_the_weights_stay_bit_for_bit() {
     small::attach(&gpu, &mut model, &small::PLACES, 4, 2.0, 5);
     let lessons = nonsense(4, 1);
     let (weights, start) = (bits(&gpu, &model.weights), evaluate(&gpu, &model, &lessons, 4));
-    let plan = Plan { steps: 60, batch: 4, portion: 2, rate: 0.02, climb: 5, every: 20, seed: 1 };
+    let plan = Plan { steps: 60, batch: 4, portion: 2, rate: 0.02, climb: 5, every: 20, seed: 1, keep: 1.0 };
     teach(&gpu, &model, &mut Tuner::new(&gpu, &model), &lessons, &plan, 60, |_| ());
     let end = evaluate(&gpu, &model, &lessons, 4);
     assert!(end < 0.8 * start, "60 步以后损失还有 {end},开始是 {start}");

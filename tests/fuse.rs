@@ -7,7 +7,7 @@ mod reference;
 use nano_tensa::data::Rng;
 use nano_tensa::fuse::{Fuse, source, step};
 use nano_tensa::gpu::{Gpu, Tensor};
-use nano_tensa::model::{Config, Model, Parts};
+use nano_tensa::model::{Config, Habits, Model, Parts};
 use nano_tensa::tape::Tape;
 use reference::define;
 
@@ -24,7 +24,9 @@ fn run(gpu: &Gpu, name: &str, inputs: &[&Tensor]) -> Tensor {
     let y = gpu.empty(inputs[0].shape);
     let tensors = [inputs, &[&y]].concat();
     match name {
-        "rmsnorm" | "rmsnorm_back" => gpu.run(name, &tensors, &[cols as u32], [batch * rows, 1, 1]),
+        "rmsnorm" | "rmsnorm_back" => {
+            gpu.run(name, &tensors, &[cols as u32, 1e-6f32.to_bits()], [batch * rows, 1, 1])
+        }
         "multiply" => gpu.run(name, &tensors, &[inputs[1].len() as u32], [y.len(), 1, 1]),
         _ => gpu.run(name, &tensors, &[], [y.len(), 1, 1]),
     }
@@ -206,6 +208,7 @@ fn only_small_steps_are_steps() {
         steps: vec![(0, vec![nano_tensa::fuse::From::Memory(0), nano_tensa::fuse::From::Memory(1)])],
         written: vec![0],
         cols: 0,
+        ..Default::default()
     };
     assert!(source(&shape).contains("float v0 = m0[i] + m1[i];"));
 }
@@ -214,7 +217,7 @@ fn only_small_steps_are_steps() {
 
 fn models() -> [Config; 2] {
     let small = Config { vocab: 50, context: 64, dim: 32, heads: 4, layers: 2, parts: Parts::Small };
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     [small, Config { parts, ..small }]
 }
 

@@ -12,7 +12,7 @@ use nano_tensa::data::Rng;
 use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::learner::Learner;
-use nano_tensa::model::{Config, Model, Parts};
+use nano_tensa::model::{Config, Habits, Model, Parts};
 use nano_tensa::replay::{Change, Life, Line, Recording, Touched, Uses, follow, lives, rounds, share};
 use nano_tensa::tape::Tape;
 use nano_tensa::timeline::now;
@@ -160,7 +160,7 @@ fn random_programs_match_the_definition() {
                 let result = if again { values[over].0.clone().unwrap() } else { gpu.empty(shape) };
                 let tensors = if two { vec![&x, &y, &result] } else { vec![&x, &result] };
                 if name == "rmsnorm" {
-                    gpu.run(name, &tensors, &[shape[2] as u32], [shape[1], 1, 1]);
+                    gpu.run(name, &tensors, &[shape[2] as u32, 1e-6f32.to_bits()], [shape[1], 1, 1]);
                 } else {
                     gpu.run(name, &tensors, &[], [x.len(), 1, 1]);
                 }
@@ -192,7 +192,7 @@ fn random_programs_match_the_definition() {
 
 fn models() -> [Config; 2] {
     let small = Config { vocab: 50, context: 64, dim: 32, heads: 4, layers: 2, parts: Parts::Small };
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     [small, Config { parts, ..small }]
 }
 

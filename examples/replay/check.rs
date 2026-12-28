@@ -6,7 +6,7 @@ use nano_tensa::ahead::{Writer, place, write};
 use nano_tensa::data::Rng;
 use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::{Gpu, Tensor};
-use nano_tensa::model::{Cache, Config, Model, Parts};
+use nano_tensa::model::{Cache, Config, Habits, Model, Parts};
 use nano_tensa::replay::{Change, Life, Recording, lives, share};
 use nano_tensa::tape::Tape;
 
@@ -34,7 +34,7 @@ fn program(gpu: &Gpu, rng: &mut Rng) -> (Recording, Vec<Tensor>) {
             match below(rng, 3) {
                 0 => gpu.run("add", &[&a, &b, &y], &[], [count, 1, 1]),
                 1 => gpu.run("relu_back", &[&a, &b, &y], &[], [count, 1, 1]),
-                _ => gpu.run("rmsnorm", &[&a, &y], &[SHAPE[2] as u32], [SHAPE[1], 1, 1]),
+                _ => gpu.run("rmsnorm", &[&a, &y], &[SHAPE[2] as u32, 1e-6f32.to_bits()], [SHAPE[1], 1, 1]),
             }
             values.push(y);
         }
@@ -93,7 +93,7 @@ fn without_a_barrier(gpu: &Gpu) -> [usize; 3] {
     let x = gpu.tensor(&vec![3.0; count], shape);
     let (y, mut recording) = gpu.record(|| {
         let (even, y) = (gpu.empty(shape), gpu.empty(shape));
-        gpu.run("rmsnorm", &[&x, &even], &[shape[2] as u32], [shape[1], 1, 1]);
+        gpu.run("rmsnorm", &[&x, &even], &[shape[2] as u32, 1e-6f32.to_bits()], [shape[1], 1, 1]);
         gpu.run("add", &[&even, &even, &y], &[], [count, 1, 1]);
         y
     });
@@ -256,7 +256,7 @@ pub fn check() -> String {
     assert!(with == 0 && without > 0);
 
     gpu.fuse.set(Fuse::Best);
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 50, context: 512, dim: 32, heads: 4, layers: 2, parts };
     let model = loud(&gpu, config);
     assert_eq!(careless(&gpu, &model, Careless::No), (0, 0));

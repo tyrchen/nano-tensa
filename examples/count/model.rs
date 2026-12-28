@@ -1,7 +1,7 @@
 //! The shape of a model, where to find it, and the Transformer built from it on paper.
 
 use crate::paper::{Numbers, Paper, Value};
-use nano_tensa::model::{CONFIG, Config, Parts};
+use nano_tensa::model::{CONFIG, Config, Habits, Parts};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
@@ -146,7 +146,13 @@ impl Shape {
     /// the slowest rotation do not matter.
     pub fn engine_config(&self) -> Option<Config> {
         let Shape { vocab, dim, layers, heads, key_heads, head_dim, hidden, .. } = *self;
-        let parts = Parts::Qwen3 { key_heads, head_width: head_dim, wide: hidden, slowest: 1e6 };
+        let parts = Parts::Open {
+            key_heads,
+            head_width: head_dim,
+            wide: hidden,
+            slowest: 1e6,
+            habits: Habits::QWEN3,
+        };
         match self.family {
             Family::Tiny { .. } => Some(CONFIG),
             Family::Qwen3 if self.tied => Some(Config { vocab, context: 4096, dim, heads, layers, parts }),

@@ -81,7 +81,7 @@
   {
    "name": "questions and keys are not turned",
    "file": "src/model.rs",
-   "right": "each = tape.rotate(each, turns);",
+   "right": "each = tape.turn(each, turns, habits.neighbours);",
    "wrong": "let _ = turns;",
    "caught_by": "blank_4_matches_plain_loops"
   },

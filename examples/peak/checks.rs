@@ -4,7 +4,7 @@
 use nano_tensa::data::Rng;
 use nano_tensa::gpu::{Gpu, Narrow, Tensor};
 use nano_tensa::mixed::{Joined, Recipe, Trainer};
-use nano_tensa::model::{Config, Model, Parts};
+use nano_tensa::model::{Config, Habits, Model, Parts};
 use nano_tensa::train::AdamW;
 
 /// What a check is told: the scale of the loss for FP16.
@@ -217,7 +217,7 @@ fn products_within_rounding(gpu: &Gpu, _: Setup) -> Result<String, String> {
 
 fn length_of_all_gradients(gpu: &Gpu, _: Setup) -> Result<String, String> {
     // Weights of several sizes, one longer than a threadgroup takes, one shorter than a SIMD group.
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 70_000, context: 64, dim: 32, heads: 4, layers: 1, parts };
     let model = Model::new(gpu, config, 1);
     let mut rng = Rng(4);
@@ -240,7 +240,7 @@ fn length_of_all_gradients(gpu: &Gpu, _: Setup) -> Result<String, String> {
 /// A small Qwen3 with the vocabulary of the real one, and scores spread as widely as those of a trained model: most of
 /// its 151,936 probabilities are far below what FP16 can hold, and so are their gradients.
 fn wide_vocabulary(gpu: &Gpu) -> Model {
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 151_936, context: 64, dim: 32, heads: 4, layers: 2, parts };
     let mut model = loud(gpu, Model::new(gpu, config, 1));
     // The last norm: scores ten times as far apart.
@@ -378,7 +378,7 @@ fn wide_scores(gpu: &Gpu, setup: Setup) -> Result<String, String> {
 
 /// One weight of a few numbers, and nothing else.
 fn one_weight(gpu: &Gpu, numbers: &[f32]) -> Model {
-    let parts = Parts::Qwen3 { key_heads: 1, head_width: 4, wide: 4, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 1, head_width: 4, wide: 4, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 4, context: 4, dim: 4, heads: 1, layers: 0, parts };
     let mut model = Model::new(gpu, config, 1);
     model.weights.truncate(1);
@@ -464,7 +464,7 @@ fn overflow_skips_the_step(gpu: &Gpu, _: Setup) -> Result<String, String> {
 
 /// Without copies, scale or cut the joined pass is AdamW.
 fn joined_is_adamw(gpu: &Gpu, _: Setup) -> Result<String, String> {
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 50, context: 64, dim: 32, heads: 4, layers: 2, parts };
     let [ours, theirs] = [0, 1].map(|_| loud(gpu, Model::new(gpu, config, 1)));
     let mut rng = Rng(6);
@@ -492,7 +492,7 @@ fn joined_is_adamw(gpu: &Gpu, _: Setup) -> Result<String, String> {
 /// Two pieces gathered give the gradient of both in one batch; a recorded step played again gives the same as walking
 /// through the model.
 fn gathered_and_played_the_same(gpu: &Gpu, _: Setup) -> Result<String, String> {
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 50, context: 64, dim: 32, heads: 4, layers: 2, parts };
     let both = lesson(gpu, 50, 16, 2, 7);
     let half = |t: &Tensor, n: usize| gpu.ids(&gpu.look::<u32>(t)[n * 16..(n + 1) * 16]);

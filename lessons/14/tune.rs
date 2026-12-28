@@ -1,7 +1,8 @@
 //! Teaching an open model something new. The weights stay as they are; only the small part of small.rs learns.
 
-use crate::chat::page;
+use crate::chat::{ends, page};
 use crate::data::{PADDING, Rng};
+use crate::dice::Dice;
 use crate::gpu::{Gpu, Tensor};
 use crate::model::Model;
 use crate::small;
@@ -27,7 +28,7 @@ impl Example {
         let mut tokens = page(words, &[("user", question.to_string())], false);
         let asked = tokens.len();
         tokens.extend(words.encode(answer));
-        tokens.push(words.mark("<|im_end|>")); // to stop is a part of the answer
+        tokens.push(ends(words)[0]); // to stop is a part of the answer
         Example { tokens, asked }
     }
 }
@@ -89,12 +90,25 @@ pub struct Found {
 /// Forward and back over all examples of a step, a portion at a time, and add up the gradients. It is as if all of
 /// them had been read at once, but only one portion is in memory.
 pub fn gather(gpu: &Gpu, model: &Model, examples: &[&Example], portion: usize) -> Found {
+    gather_some(gpu, model, examples, portion, None)
+}
+
+/// The same, while the small part has to do without some of its input.
+pub fn gather_some(
+    gpu: &Gpu,
+    model: &Model,
+    examples: &[&Example],
+    portion: usize,
+    mut dice: Option<Dice>,
+) -> Found {
     let mut found = Found { loss: 0.0, counted: 0, grads: vec![] };
     for few in examples.chunks(portion) {
         let mut tape = Tape::tuning(gpu);
+        tape.dice = dice;
         let (loss, counted) = forward_loss(&mut tape, model, few);
         let seed = tape.value(loss); // the end of the tape does not read its seed
         tape.backward(loss, seed);
+        dice = tape.dice; // the next portion throws anew
         let new = tape.learned.iter().map(|&var| tape.nodes[var].grad.clone().expect("a gradient"));
         add_up(gpu, &mut found.grads, new.collect());
         found.loss += total(gpu, &tape.value(loss));
@@ -195,11 +209,13 @@ pub struct Plan {
     /// Look at the choosing set, and save, after so many steps.
     pub every: usize,
     pub seed: u64,
+    /// The share of the numbers that the small part gets to see while it learns; 1: all of them.
+    pub keep: f32,
 }
 
 impl Default for Plan {
     fn default() -> Plan {
-        Plan { steps: 600, batch: 8, portion: 8, rate: 5e-4, climb: 30, every: 100, seed: 14 }
+        Plan { steps: 600, batch: 8, portion: 8, rate: 5e-4, climb: 30, every: 100, seed: 14, keep: 1.0 }
     }
 }
 
@@ -244,7 +260,10 @@ pub fn teach(
 ) {
     while tuner.steps < until.min(plan.steps) {
         let (step, rate) = (tuner.steps, plan.rate_at(tuner.steps));
-        let found = gather(gpu, model, &plan.chosen(step, examples), plan.portion);
+        // Every step has 4,096 seeds of its own. A pass takes one for each pair.
+        let seed = (plan.seed as u32) << 24 | (step as u32) << 12;
+        let dice = (plan.keep < 1.0).then_some(Dice { keep: plan.keep, seed });
+        let found = gather_some(gpu, model, &plan.chosen(step, examples), plan.portion, dice);
         let loss = found.loss / found.counted as f64;
         assert!(loss.is_finite(), "the loss is no longer a number");
         let length = tuner.step(gpu, model, &found, rate);

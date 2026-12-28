@@ -1,6 +1,7 @@
 //! The GPU: memory, tensors, and a queue of kernels to run.
 
 use crate::attention::Attention;
+use crate::dice::DROP;
 use crate::four;
 use crate::fuse::{self, Fuse, Shelf, Work};
 use crate::product::{GROUP, Shape, Way, choose};
@@ -280,6 +281,7 @@ impl Gpu {
         let compile = |source: &str| compile(&device, source);
         let mut kernels = compile(
             &[
+                DROP,
                 kernels,
                 rows,
                 include_str!("by_hand.metal"),
@@ -734,6 +736,14 @@ impl Gpu {
         let opened = self.empty(four.shape);
         self.run("open_four", &[four, &opened], &[four.len() as u32], [four.len(), 1, 1]);
         opened
+    }
+
+    /// A 16-bit tensor as FP32. Nothing is lost on this way.
+    pub fn widened(&self, x: &Tensor) -> Tensor {
+        let kind = x.narrow.expect("a 16-bit tensor");
+        let y = self.empty(x.shape);
+        self.run(&format!("widen_{}", kind.name()), &[x, &y], &[], [x.len(), 1, 1]);
+        y
     }
 
     /// C = A x B for every matrix in the stack; `flip` uses a matrix transposed.

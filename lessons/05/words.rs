@@ -5,7 +5,7 @@
 
 use crate::json::Json;
 use objc2_foundation::NSString;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::fs;
 
@@ -14,6 +14,10 @@ pub struct Words {
     bytes: Vec<Vec<u8>>,
     /// The number of every single byte.
     letters: [u32; 256],
+    /// Some tokenizers start from whole characters, and spell only the unknown ones in bytes. Their numbers.
+    characters: HashMap<char, u32>,
+    /// For those: two characters that stand side by side in some token. Nothing is glued between any others.
+    bonds: HashSet<(char, char)>,
     /// Two neighbours: how early they are glued (0 is first), and into what.
     glue: HashMap<(u32, u32), (u32, u32)>,
     /// Marks such as <|im_start|>. Text typed by a user never turns into one.
@@ -26,12 +30,22 @@ impl Words {
         let json = Json::parse(&file)?;
         let bad = || format!("{path}: not a tokenizer this program can read");
 
-        // The file must stay readable, so every byte is written as some visible character.
-        let table: HashMap<char, u8> = visible().into_iter().zip(0..=255).collect();
-        let spell = |word: &str| word.chars().map(|c| table.get(&c).copied()).collect::<Option<Vec<u8>>>();
+        // The file must stay readable, so every byte is written as some visible character. A tokenizer that starts
+        // from characters writes them as they are, a space as ▁, and a single byte as <0xE4>.
+        let whole = json["model"]["byte_fallback"] == Json::Bool(true);
+        let seen = visible();
+        let table: HashMap<char, u8> = seen.iter().copied().zip(0..=255).collect();
+        let spell = |word: &str| -> Option<Vec<u8>> {
+            if !whole {
+                return word.chars().map(|c| table.get(&c).copied()).collect();
+            }
+            let byte = word.strip_prefix("<0x").and_then(|rest| rest.strip_suffix('>'));
+            let byte = byte.and_then(|digits| u8::from_str_radix(digits, 16).ok());
+            Some(byte.map_or_else(|| word.replace('▁', " ").into_bytes(), |byte| vec![byte]))
+        };
         let mut numbers = HashMap::new();
         for (word, number) in json["model"]["vocab"].object().ok_or_else(bad)? {
-            numbers.insert(spell(word).ok_or_else(bad)?, number.number().ok_or_else(bad)? as u32);
+            numbers.insert(word.as_str(), number.number().ok_or_else(bad)? as u32);
         }
         let mut marks = HashMap::new();
         for mark in json["added_tokens"].list() {
@@ -44,26 +58,37 @@ impl Words {
         let mut glue = HashMap::new();
         for (rank, pair) in json["model"]["merges"].list().iter().enumerate() {
             let [left, right] = pair.list() else { return Err(bad().into()) };
-            let [left, right] = [left, right].map(|word| word.text().and_then(spell));
-            let (left, right) = (left.ok_or_else(bad)?, right.ok_or_else(bad)?);
-            let number = |word: &[u8]| numbers.get(word).copied().ok_or_else(bad);
-            let whole = [&left[..], &right].concat();
-            glue.insert((number(&left)?, number(&right)?), (rank as u32, number(&whole)?));
+            let [left, right] = [left, right].map(|word| word.text().unwrap_or(""));
+            let number = |word: &str| numbers.get(word).copied().ok_or_else(bad);
+            glue.insert((number(left)?, number(right)?), (rank as u32, number(&[left, right].concat())?));
         }
 
         let mut letters = [0; 256];
         for byte in 0..=255u8 {
-            letters[byte as usize] = *numbers.get(&[byte][..]).ok_or_else(bad)?;
+            let name = if whole { format!("<0x{byte:02X}>") } else { seen[byte as usize].to_string() };
+            letters[byte as usize] = *numbers.get(&name[..]).ok_or_else(bad)?;
+        }
+        let (mut characters, mut bonds) = (HashMap::new(), HashSet::new());
+        for (word, &number) in numbers.iter().filter(|_| whole) {
+            let word: Vec<char> = word.chars().map(|c| if c == '▁' { ' ' } else { c }).collect();
+            if let [one] = word[..] {
+                characters.insert(one, number);
+            }
+            bonds.extend(word.windows(2).map(|two| (two[0], two[1])));
         }
         let count = numbers.values().chain(marks.values()).max().map_or(0, |&n| n as usize + 1);
         let mut bytes = vec![vec![]; count];
         for (word, number) in numbers {
-            bytes[number as usize] = word;
+            bytes[number as usize] = spell(word).ok_or_else(bad)?;
         }
         for (name, &number) in &marks {
             bytes[number as usize] = name.clone().into_bytes();
         }
-        Ok(Words { bytes, letters, glue, marks })
+        Ok(Words { bytes, letters, characters, bonds, glue, marks })
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.marks.contains_key(name)
     }
 
     pub fn mark(&self, name: &str) -> u32 {
@@ -71,9 +96,35 @@ impl Words {
     }
 
     pub fn encode(&self, text: &str) -> Vec<u32> {
+        if !self.characters.is_empty() {
+            let text = &text.replace('▁', " "); // the tokenizer cannot tell them apart
+            return self.loose(text).into_iter().flat_map(|piece| self.glue_together(piece)).collect();
+        }
         // An accented letter can be stored as one character or as two: always use one.
         let text = NSString::from_str(text).precomposedStringWithCanonicalMapping().to_string();
         pieces(&text).into_iter().flat_map(|piece| self.glue_together(piece)).collect()
+    }
+
+    /// Cut a text wherever nothing could be glued anyway. This tokenizer has no rules for words, and to look for the
+    /// best pair in a whole page again and again would take long. Digits are marks of their own: they stay alone.
+    fn loose<'a>(&self, text: &'a str) -> Vec<&'a str> {
+        let (mut pieces, mut start, mut before) = (vec![], 0, None);
+        for (at, c) in text.char_indices() {
+            if let Some(before) = before.replace(c)
+                && (before.is_ascii_digit() || c.is_ascii_digit() || !self.bonds.contains(&(before, c)))
+            {
+                pieces.push(&text[start..at]);
+                start = at;
+            }
+        }
+        pieces.push(&text[start..]);
+        pieces
+    }
+
+    /// A character that has a number of its own is one token at first, any other as many as it has bytes.
+    fn start(&self, c: char) -> Vec<u32> {
+        let bytes = |c: char| c.to_string().bytes().map(|b| self.letters[b as usize]).collect();
+        self.characters.get(&c).map_or_else(|| bytes(c), |&number| vec![number])
     }
 
     /// Start from single bytes. Again and again, glue the pair that comes first in the list.

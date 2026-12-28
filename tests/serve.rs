@@ -6,12 +6,12 @@ mod machine;
 
 use machine::Machine;
 use nano_tensa::attention::Attention;
-use nano_tensa::crowd::{Engine, Memory};
+use nano_tensa::crowd::{Engine, Memory, Passes};
 use nano_tensa::data::Rng;
 use nano_tensa::four::squeeze;
 use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
-use nano_tensa::model::{Config, Model, Parts};
+use nano_tensa::model::{Config, Habits, Model, Parts};
 use nano_tensa::serve::{BLOCK, End, Piece, Request, Scheduler, Settings, accept, guess};
 use nano_tensa::tape::Tape;
 use nano_tensa::write::{pick, write};
@@ -241,7 +241,7 @@ const CONFIG: Config = Config {
     dim: 64,
     heads: 4,
     layers: 2,
-    parts: Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 96, slowest: 1e4 },
+    parts: Parts::Open { key_heads: 2, head_width: 16, wide: 96, slowest: 1e4, habits: Habits::QWEN3 },
 };
 
 /// A small model with random weights, and the same one in 4 bits.
@@ -346,12 +346,18 @@ fn a_crowd_writes_what_everybody_writes_alone() {
     let requests: Vec<Request> =
         requests(16, 50).into_iter().map(|request| Request { temperature: 0.0, ..request }).collect();
     for model in models(&gpu) {
-        for guesses in [0, 4] {
+        // Every pass worked out anew, or played from recordings.
+        for (guesses, records) in [(0, false), (4, false), (0, true), (4, true)] {
             let settings =
                 Settings { people: 6, rows: 90, guesses, keep: true, together: false, ends: vec![] };
             let memory = Memory::new(&gpu, &CONFIG, 24);
-            let mut engine =
-                Engine { gpu: &gpu, model: &model, memory, scheduler: Scheduler::new(settings, 24) };
+            let mut engine = Engine {
+                gpu: &gpu,
+                model: &model,
+                memory,
+                scheduler: Scheduler::new(settings, 24),
+                passes: records.then(Passes::default),
+            };
             for request in &requests {
                 engine.scheduler.join(request.clone()).unwrap();
             }

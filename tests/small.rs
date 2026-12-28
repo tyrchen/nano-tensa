@@ -7,7 +7,7 @@ use nano_tensa::four::squeeze;
 use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::json::Json;
-use nano_tensa::model::{Config, Model, Parts};
+use nano_tensa::model::{Config, Habits, Model, Parts};
 use nano_tensa::small::{self, Pair};
 use nano_tensa::tape::Tape;
 use nano_tensa::train::total;
@@ -20,7 +20,7 @@ const TINY: Config = Config {
     dim: 32,
     heads: 4,
     layers: 2,
-    parts: Parts::Qwen3 { key_heads: 2, head_width: 12, wide: 64, slowest: 10_000.0 },
+    parts: Parts::Open { key_heads: 2, head_width: 12, wide: 64, slowest: 10_000.0, habits: Habits::QWEN3 },
 };
 
 fn close(a: &[f32], b: &[f32], tolerance: f32) {
@@ -88,11 +88,12 @@ fn the_pencil_example() {
 fn loss_and_gradients_match_torch() {
     let json = Json::parse(include_str!("../lessons/14/reference.json")).unwrap();
     let size = |name: &str| json["sizes"][name].number().unwrap() as usize;
-    let parts = Parts::Qwen3 {
+    let parts = Parts::Open {
         key_heads: size("num_key_value_heads"),
         head_width: size("head_dim"),
         wide: size("intermediate_size"),
         slowest: json["slowest"].number().unwrap(),
+        habits: Habits::QWEN3,
     };
     let config = Config {
         vocab: size("vocab_size"),
@@ -264,7 +265,8 @@ fn a_portion_at_a_time_is_the_same_as_all_at_once() {
     whole.grads.iter().zip(&parts.grads).for_each(|(x, y)| close(&gpu.read(x), &gpu.read(y), 1e-4));
 }
 
-const PLAN: Plan = Plan { steps: 60, batch: 4, portion: 2, rate: 0.02, climb: 5, every: 20, seed: 1 };
+const PLAN: Plan =
+    Plan { steps: 60, batch: 4, portion: 2, rate: 0.02, climb: 5, every: 20, seed: 1, keep: 1.0 };
 
 #[test]
 fn it_learns_and_the_weights_stay_bit_for_bit() {
@@ -324,8 +326,16 @@ fn folded_is_the_same_model() {
 #[test]
 fn weights_in_four_bits_can_stay_frozen_too() {
     let gpu = Gpu::new();
-    let config =
-        Config { parts: Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 64, slowest: 10_000.0 }, ..TINY };
+    let config = Config {
+        parts: Parts::Open {
+            key_heads: 2,
+            head_width: 16,
+            wide: 64,
+            slowest: 10_000.0,
+            habits: Habits::QWEN3,
+        },
+        ..TINY
+    };
     let mut four = lively(&gpu, config, 8.0);
     for weight in &mut four.weights {
         if weight.shape[1] > 1 {

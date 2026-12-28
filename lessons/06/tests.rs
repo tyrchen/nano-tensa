@@ -3,7 +3,7 @@
 
 use crate::gpu::Gpu;
 use crate::limits::{Bits, Limits, Work, long, one_token, product, read_through};
-use crate::model::{CONFIG, Config, Parts};
+use crate::model::{CONFIG, Config, Habits, Parts};
 use crate::my_gpu;
 
 const FP32: Bits = Bits { weights: 32, cache: 32 };
@@ -35,7 +35,7 @@ const HAND: Config = Config {
     dim: 4,
     heads: 2,
     layers: 1,
-    parts: Parts::Qwen3 { key_heads: 1, head_width: 3, wide: 5, slowest: 1e6 },
+    parts: Parts::Open { key_heads: 1, head_width: 3, wide: 5, slowest: 1e6, habits: Habits::QWEN3 },
 };
 
 /// The sizes in the config.json of Qwen3-0.6B.
@@ -45,7 +45,7 @@ const QWEN3: Config = Config {
     dim: 1024,
     heads: 16,
     layers: 28,
-    parts: Parts::Qwen3 { key_heads: 8, head_width: 128, wide: 3072, slowest: 1e6 },
+    parts: Parts::Open { key_heads: 8, head_width: 128, wide: 3072, slowest: 1e6, habits: Habits::QWEN3 },
 };
 
 /// 190 weights. Two tokens are there, a third one comes. The sum is in film/derivation-06.md.

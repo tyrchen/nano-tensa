@@ -4,7 +4,7 @@
 use crate::data::Rng;
 use crate::gpu::{Gpu, Narrow, Tensor};
 use crate::mixed::{Joined, Recipe, Trainer, widen};
-use crate::model::{Config, Model, Parts};
+use crate::model::{Config, Habits, Model, Parts};
 use crate::my_gpu;
 
 fn random(rng: &mut Rng, count: usize, size: f32) -> Vec<f32> {
@@ -26,7 +26,7 @@ fn bf16(x: f32) -> f32 {
 
 /// A model whose weights are the given rows of numbers, and nothing else: the optimizer only looks at the weights.
 fn weights(gpu: &Gpu, rows: &[Vec<f32>]) -> Model {
-    let parts = Parts::Qwen3 { key_heads: 1, head_width: 4, wide: 4, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 1, head_width: 4, wide: 4, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 4, context: 4, dim: 4, heads: 1, layers: 0, parts };
     let mut model = Model::new(gpu, config, 1);
     model.weights = rows.iter().map(|row| gpu.tensor(row, [1, 1, row.len()])).collect();
@@ -157,7 +157,7 @@ fn blank_3_the_copy_is_the_new_weight_rounded() {
 // ---------- 4: the scaled gradient ----------
 
 fn small(gpu: &Gpu, vocab: usize, layers: usize) -> Model {
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     Model::new(gpu, Config { vocab, context: 64, dim: 32, heads: 4, layers, parts }, 1)
 }
 

@@ -13,6 +13,8 @@ mod attention;
 mod bench;
 #[path = "../../src/data.rs"]
 mod data;
+#[path = "../../src/dice.rs"]
+mod dice;
 #[path = "../../src/four.rs"]
 mod four;
 #[path = "../../src/fuse.rs"]

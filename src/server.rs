@@ -6,7 +6,7 @@
 //! talk through channels. When a client goes away, its thread ends; the engine sees that nobody listens any more, and
 //! the next pass has a free place.
 
-use crate::chat::{Turn, page};
+use crate::chat::{Turn, ends, page};
 use crate::crowd::{Engine, block_bytes};
 use crate::gpu::Gpu;
 use crate::json::Json;
@@ -38,8 +38,7 @@ type Ask = (Request, Sender<Reply>, Weak<()>);
 
 /// What a new engine is told, with a cache of so many bytes at most.
 pub fn settings(words: &Words) -> Settings {
-    let ends = ["<|im_end|>", "<|endoftext|>"].map(|mark| words.mark(mark)).to_vec();
-    Settings { people: 32, rows: 256, guesses: 4, keep: true, together: false, ends }
+    Settings { people: 32, rows: 256, guesses: 4, keep: true, together: false, ends: ends(words) }
 }
 
 /// Answer everybody who connects, for ever.

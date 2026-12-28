@@ -106,6 +106,12 @@ kernel void silu_back(device const float* x, device const float* dy, device floa
     dx[i] = dy[i] * (open + x[i] * open * (1 - open));
 }
 
+// The way back is the same kernel: what was dropped had no part in the result.
+kernel void drop(device const float* x, device const float* dice, device float* y,
+                 uint i [[thread_position_in_grid]]) {
+    y[i] = keep_or_drop(x[i], dice, i);
+}
+
 // Number by number. b may be a single row, which is then used again for every row of a.
 kernel void multiply(device const float* a, device const float* b, device float* y,
                      constant uint& b_size, uint i [[thread_position_in_grid]]) {
@@ -136,6 +142,16 @@ kernel void rotate(device const float* x, device const float* turns, device floa
                             : x[j] * sine + x[j + half_width] * cosine;
 }
 
+// The same for models that write a point as two neighbours: number 2j is x and number 2j + 1 is y.
+kernel void rotate_neighbours(device const float* x, device const float* turns, device float* y,
+                              constant Rotate& p, uint i [[thread_position_in_grid]]) {
+    uint col = i % p.width, j = col / 2;
+    turns += i / p.width % p.chars * p.width;
+    x += i - col % 2;
+    float cosine = turns[j], sine = turns[j + p.width / 2] * p.way;
+    y[i] = col % 2 == 0 ? x[0] * cosine - x[1] * sine : x[0] * sine + x[1] * cosine;
+}
+
 // Swap the two middle axes: [batch, m, n, width] becomes [batch, n, m, width].
 // This is how one wide row is cut into heads, and how the heads are put back.
 kernel void swap_axes(device const float* x, device float* y, constant uint3& p,
@@ -156,22 +172,26 @@ kernel void stack_rows(device const float* a, device const float* b, device floa
 
 // ---------- one thread per row ----------
 
+struct Norm { uint cols; float floor; };
+
 // Scale a row to length sqrt(cols), so its numbers are about 1 in size.
-kernel void rmsnorm(device const float* x, device float* y, constant uint& cols,
+kernel void rmsnorm(device const float* x, device float* y, constant Norm& p,
                     uint row [[thread_position_in_grid]]) {
+    uint cols = p.cols;
     x += row * cols; y += row * cols;
     float sum = 0;
     for (uint j = 0; j < cols; j++) sum += x[j] * x[j];
-    float scale = rsqrt(sum / cols + 1e-6f);
+    float scale = rsqrt(sum / cols + p.floor);
     for (uint j = 0; j < cols; j++) y[j] = x[j] * scale;
 }
 
 kernel void rmsnorm_back(device const float* x, device const float* dy, device float* dx,
-                         constant uint& cols, uint row [[thread_position_in_grid]]) {
+                         constant Norm& p, uint row [[thread_position_in_grid]]) {
+    uint cols = p.cols;
     x += row * cols; dy += row * cols; dx += row * cols;
     float sum = 0, dot = 0;
     for (uint j = 0; j < cols; j++) { sum += x[j] * x[j]; dot += x[j] * dy[j]; }
-    float scale = rsqrt(sum / cols + 1e-6f);
+    float scale = rsqrt(sum / cols + p.floor);
     for (uint j = 0; j < cols; j++) dx[j] = scale * (dy[j] - x[j] * dot * scale * scale / cols);
 }
 

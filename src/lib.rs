@@ -13,8 +13,10 @@
 //! `four` squeezes the weights into 4 bits, so that there is less to move.
 //! `mixed` lets products read 16-bit numbers, and keeps 32 bits where numbers are added up.
 //! `small` hangs a small part beside frozen weights, and `tune` teaches it a skill.
+//! `dice` drops some numbers while it learns: a kernel that was added at the end, as an example of how to add one.
 //! `serve` decides who takes part in the next pass, and `crowd` computes it for everybody at once.
 //! `server` lets other programs ask.
+//! `together` does all of it in one go: teach with 16 bits, press into 4 bits, answer.
 
 pub mod ahead;
 pub mod attention;
@@ -22,6 +24,7 @@ pub mod bench;
 pub mod chat;
 pub mod crowd;
 pub mod data;
+pub mod dice;
 pub mod four;
 pub mod fuse;
 pub mod gpu;
@@ -37,6 +40,7 @@ pub mod server;
 pub mod small;
 pub mod tape;
 pub mod timeline;
+pub mod together;
 pub mod train;
 pub mod tune;
 pub mod weights;

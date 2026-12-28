@@ -3,6 +3,7 @@
 //! Training plays the tape forward, then backward.
 
 use crate::attention::{self, Attention, Place, Way};
+use crate::dice::Dice;
 use crate::fuse::Fuse;
 use crate::gpu::{Gpu, Tensor};
 use crate::product::GROUP;
@@ -32,11 +33,15 @@ pub struct Tape<'a> {
     frozen: bool,
     /// What `learn` has put on the tape, in that order.
     pub learned: Vec<Var>,
+    /// What a norm adds to the mean of the squares, so that it never divides by 0.
+    pub floor: f32,
+    /// What `drop` does; None: nothing.
+    pub dice: Option<Dice>,
 }
 
 impl<'a> Tape<'a> {
     pub fn new(gpu: &'a Gpu) -> Tape<'a> {
-        Tape { gpu, nodes: vec![], forgets: false, frozen: false, learned: vec![] }
+        Tape { gpu, nodes: vec![], forgets: false, frozen: false, learned: vec![], floor: 1e-6, dice: None }
     }
 
     /// For training: after the way back, only the gradients of the inputs and the last value are still there.
@@ -218,11 +223,17 @@ impl<'a> Tape<'a> {
     /// Turn every row by the angles of its place: this is how a word knows where it stands.
     /// Back: turn the gradient the other way.
     pub fn rotate(&mut self, a: Var, turns: &Tensor) -> Var {
+        self.turn(a, turns, false)
+    }
+
+    /// The same. A point is two numbers that are half a row apart, or two `neighbours`.
+    pub fn turn(&mut self, a: Var, turns: &Tensor, neighbours: bool) -> Var {
+        let kernel = if neighbours { "rotate_neighbours" } else { "rotate" };
         let (x, turns) = (self.value(a), turns.clone());
         let turn = move |gpu: &Gpu, x: &Tensor, way: f32| {
             let y = gpu.empty(x.shape);
             let params = [turns.shape[1] as u32, turns.shape[2] as u32, way.to_bits()];
-            gpu.run("rotate", &[x, &turns, &y], &params, [x.len(), 1, 1]);
+            gpu.run(kernel, &[x, &turns, &y], &params, [x.len(), 1, 1]);
             y
         };
         let y = turn(self.gpu, &x, 1.0);
@@ -241,10 +252,11 @@ impl<'a> Tape<'a> {
         let x = self.value(a);
         let y = self.gpu.empty(x.shape);
         let [batch, rows, cols] = x.shape;
-        self.gpu.run("rmsnorm", &[&x, &y], &[cols as u32], [batch * rows, 1, 1]);
+        let params = [cols as u32, self.floor.to_bits()];
+        self.gpu.run("rmsnorm", &[&x, &y], &params, [batch * rows, 1, 1]);
         let backward = move |gpu: &Gpu, dy: &Tensor| {
             let dx = gpu.empty(x.shape);
-            gpu.run("rmsnorm_back", &[&x, dy, &dx], &[cols as u32], [batch * rows, 1, 1]);
+            gpu.run("rmsnorm_back", &[&x, dy, &dx], &params, [batch * rows, 1, 1]);
             vec![(a, dx)]
         };
         self.push("rmsnorm", y, &[a], Some(Box::new(backward)))

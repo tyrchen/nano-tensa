@@ -50,10 +50,7 @@ impl Recipe {
 
 /// A 16-bit tensor widened to 32 bits again, to look at it.
 pub fn widen(gpu: &Gpu, x: &Tensor) -> Tensor {
-    let kind = x.narrow.expect("a 16-bit tensor");
-    let y = gpu.empty(x.shape);
-    gpu.run(&format!("widen_{}", kind.name()), &[x, &y], &[], [x.len(), 1, 1]);
-    y
+    gpu.widened(x)
 }
 
 /// Numbers a `squares` threadgroup adds up, and its threads; mixed.metal has the same.

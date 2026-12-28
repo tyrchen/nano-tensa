@@ -51,6 +51,9 @@ impl Pair {
 /// that needs no gradient. For a frozen weight that is half of the work.
 pub fn matmul(tape: &mut Tape, a: Var, b: Var, flip_b: bool) -> Var {
     let (x, y) = (tape.value(a), tape.value(b));
+    // The small part may have to do without some of the numbers. The dice come first: then the kernel that makes a row
+    // can drop some of it on the way to memory.
+    let some = if y.beside.is_some() { tape.drop(a) } else { a };
     let c = tape.gpu.matmul(&x, false, &y, flip_b);
     let [a_needs, b_needs] = [a, b].map(|x| tape.nodes[x].needs);
     let backward = move |gpu: &Gpu, dc: &Tensor| {
@@ -64,14 +67,14 @@ pub fn matmul(tape: &mut Tape, a: Var, b: Var, flip_b: bool) -> Var {
     match tape.value(b).beside {
         Some(pair) => {
             assert!(flip_b, "a small part hangs only beside a weight that lies on its side");
-            beside(tape, a, c, &pair)
+            beside(tape, some, c, &pair)
         }
         None => c,
     }
 }
 
 /// `y` is x × Wᵀ. Add what the two thin matrices have to say.
-fn beside(tape: &mut Tape, x: Var, y: Var, pair: &Pair) -> Var {
+pub fn beside(tape: &mut Tape, x: Var, y: Var, pair: &Pair) -> Var {
     let [a, b] = [&pair.a, &pair.b].map(|thin| tape.learn("thin", thin));
     let row = tape.input("scale", &pair.row);
     // >>> 第 1 处:x 先乘 Aᵀ,变成很窄的一行;乘以比例 row;再乘 Bᵀ,回到原来的宽度;加到 y 上
@@ -107,7 +110,11 @@ pub fn thin(model: &Model) -> Vec<Tensor> {
 /// W + scale × B × A. The old weight is not touched: another small part can be folded into it later.
 pub fn fold(gpu: &Gpu, weight: &Tensor, pair: &Pair) -> Tensor {
     // The sum does not fall on the steps of 4 bits. The folded weight is FP32.
-    let old = if weight.four { gpu.opened(weight) } else { weight.clone() };
+    let old = match weight.narrow {
+        _ if weight.four => gpu.opened(weight),
+        Some(_) => gpu.widened(weight),
+        None => weight.clone(),
+    };
     // >>> 第 5 处:W + 比例 × B × A,放进一块新的内存
     todo!("第 5 处:折进权重")
     // <<<

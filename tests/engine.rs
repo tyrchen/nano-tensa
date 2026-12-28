@@ -3,7 +3,7 @@
 use nano_tensa::data::{END, PADDING, Rng, Vocab, batch, load_poems};
 use nano_tensa::gpu::{Gpu, Tensor};
 use nano_tensa::json::Json;
-use nano_tensa::model::{Config, Model, Parts};
+use nano_tensa::model::{Config, Habits, Model, Parts};
 use nano_tensa::product::{Shape, Way, choose};
 use nano_tensa::tape::{Tape, Var};
 use nano_tensa::train::{AdamW, evaluate, forward_loss, total};
@@ -15,8 +15,10 @@ const SMALL: Config = Config { vocab: 96, context: 16, dim: 32, heads: 4, layers
 
 /// The parts of an open model in the same small size. Its sizes are all different on purpose:
 /// four heads share two sets of keys, and a head is not dim / heads wide.
-const SMALL_OPEN: Config =
-    Config { parts: Parts::Qwen3 { key_heads: 2, head_width: 12, wide: 48, slowest: 10_000.0 }, ..SMALL };
+const SMALL_OPEN: Config = Config {
+    parts: Parts::Open { key_heads: 2, head_width: 12, wide: 48, slowest: 10_000.0, habits: Habits::QWEN3 },
+    ..SMALL
+};
 
 fn numbers(rng: &mut Rng, count: usize) -> Vec<f32> {
     (0..count).map(|_| rng.normal()).collect()

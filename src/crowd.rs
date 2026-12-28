@@ -6,9 +6,12 @@ use crate::attention::{Attention, FEW};
 use crate::gpu::{Gpu, Tensor};
 use crate::model::{Config, Model, Parts, angles};
 use crate::product::GROUP;
+use crate::replay::{Change, Line, Recording};
 use crate::serve::{BLOCK, News, Piece, Scheduler, Settings};
+use crate::small;
 use crate::tape::{Tape, Var};
 use crate::write::pick;
+use std::collections::HashMap;
 
 /// `matmul_four_rows` holds so many sums. It is the better one for a matrix with up to so many rows of its own: that is
 /// too little work to keep the matrix units busy.
@@ -26,7 +29,7 @@ pub struct Memory {
 
 /// Sizes of an open model that this file needs: heads with keys of their own, and the numbers in a key.
 fn keys(config: &Config) -> [usize; 2] {
-    let Parts::Qwen3 { key_heads, head_width, .. } = config.parts else {
+    let Parts::Open { key_heads, head_width, .. } = config.parts else {
         panic!("only open models are served")
     };
     [key_heads, head_width]
@@ -41,7 +44,7 @@ pub fn block_bytes(config: &Config) -> usize {
 impl Memory {
     pub fn new(gpu: &Gpu, config: &Config, blocks: usize) -> Memory {
         let ([key_heads, width], slots) = (keys(config), blocks * BLOCK);
-        let Parts::Qwen3 { slowest, .. } = config.parts else { unreachable!() };
+        let Parts::Open { slowest, .. } = config.parts else { unreachable!() };
         let new = |_| [gpu.empty([key_heads, slots, width]), gpu.empty([key_heads, slots, width])];
         let turns = angles(gpu, 0, slots.min(config.context), width, slowest);
         Memory { layers: (0..config.layers).map(new).collect(), turns }
@@ -64,29 +67,39 @@ fn times(tape: &mut Tape, a: Var, b: Var) -> Var {
         let grid = [cols.div_ceil(32), rows.div_ceil(16)];
         gpu.run_groups("matmul_four_blocks", &[&x, &w, &y], &sizes, grid, GROUP, &[4 * 32 * 32]);
     }
-    tape.input("matmul", &y)
+    let y = tape.input("matmul", &y);
+    match &w.beside {
+        Some(pair) => small::beside(tape, a, y, pair),
+        None => y,
+    }
 }
 
-/// The scores after every token that somebody asked about, a row for each, in the order of the pass.
-pub fn forward(gpu: &Gpu, model: &Model, memory: &Memory, pass: &[Piece]) -> Option<Tensor> {
-    if pass.is_empty() {
-        return None;
-    }
-    let (heads, [key_heads, width]) = (model.config.heads, keys(&model.config));
-    // People with a few rows come first: one command serves them all. A long stretch has a command of its own.
-    let stream = gpu.attention.get() != Attention::Table && gpu.no_units.is_none();
-    let long = |piece: &Piece| stream && piece.tokens.len() > FEW * 4;
-    let (mut order, stretches): (Vec<&Piece>, Vec<&Piece>) = pass.iter().partition(|piece| !long(piece));
-    let few: usize = order.iter().map(|piece| piece.tokens.len()).sum();
-    order.extend(&stretches);
+/// A pass as numbers for the GPU: for every row its token, its place in its text, where the list of its person begins,
+/// its slot in the cache; then the lists of blocks, and the rows after which somebody wants scores.
+#[derive(Default)]
+struct Rows {
+    uploads: [Vec<u32>; 6],
+    /// The first so many rows belong to people with a few of them. One command serves them all.
+    few: usize,
+    /// A long stretch has a command of its own: its first row, its length, its place, its list.
+    stretches: Vec<[usize; 4]>,
+}
 
-    // For every row: its token, its place in its text, where the list of its person begins, its slot in the cache.
-    let [mut tokens, mut places, mut first, mut slots, mut blocks] = [const { Vec::<u32>::new() }; 5];
-    let mut asked = vec![0; pass.iter().map(|piece| piece.wanted).sum()];
-    let mut params = vec![];
-    for piece in order {
+/// The lists of blocks are filled up to a multiple of this, so that a new block does not make another shape every time.
+const LISTS: usize = 64;
+
+/// Lay the pieces of a pass one below the other, those with a few rows first.
+fn rows_of(pass: &[Piece], stream: bool) -> Rows {
+    let long = |piece: &Piece| stream && piece.tokens.len() > FEW * 4;
+    let (order, stretches): (Vec<&Piece>, Vec<&Piece>) = pass.iter().partition(|piece| !long(piece));
+    let mut rows = Rows { few: order.iter().map(|piece| piece.tokens.len()).sum(), ..Rows::default() };
+    let [tokens, places, first, slots, blocks, asked] = &mut rows.uploads;
+    *asked = vec![0; pass.iter().map(|piece| piece.wanted).sum()];
+    for piece in order.into_iter().chain(stretches) {
         let (row, count, list) = (tokens.len(), piece.tokens.len(), blocks.len());
-        params.push([row, count, piece.start, list]);
+        if long(piece) {
+            rows.stretches.push([row, count, piece.start, list]);
+        }
         for i in 0..piece.wanted {
             asked[piece.scores + i] = (row + count - piece.wanted + i) as u32;
         }
@@ -98,13 +111,33 @@ pub fn forward(gpu: &Gpu, model: &Model, memory: &Memory, pass: &[Piece]) -> Opt
         }
         blocks.extend(piece.blocks.iter().map(|&block| block as u32));
     }
-    let (rows, stretches) = (tokens.len(), params.split_off(params.len() - stretches.len()));
-    let [tokens, places, first, slots, blocks] =
-        [tokens, places, first, slots, blocks].map(|numbers| gpu.ids(&numbers));
-    let asked = (!asked.is_empty()).then(|| gpu.ids(&asked));
+    blocks.resize(blocks.len().next_multiple_of(LISTS), 0);
+    rows
+}
 
+/// The scores after every token that somebody asked about, a row for each, in the order of the pass.
+pub fn forward(gpu: &Gpu, model: &Model, memory: &Memory, pass: &[Piece]) -> Option<Tensor> {
+    if pass.is_empty() {
+        return None;
+    }
+    compute(gpu, model, memory, &rows_of(pass, streams(gpu)))
+}
+
+fn streams(gpu: &Gpu) -> bool {
+    gpu.attention.get() != Attention::Table && gpu.no_units.is_none()
+}
+
+fn compute(gpu: &Gpu, model: &Model, memory: &Memory, all: &Rows) -> Option<Tensor> {
+    let (heads, [key_heads, width]) = (model.config.heads, keys(&model.config));
+    let (rows, few) = (all.uploads[0].len(), all.few);
+    let [tokens, places, first, slots, blocks, asked] =
+        all.uploads.each_ref().map(|numbers| (!numbers.is_empty()).then(|| gpu.ids(numbers)));
+    let [tokens, places, first, slots, blocks] = [tokens, places, first, slots, blocks].map(Option::unwrap);
+
+    let Parts::Open { habits, .. } = model.config.parts else { unreachable!() };
     let mut tape = Tape::new(gpu);
     let tape = &mut tape;
+    tape.floor = habits.floor;
     let mut weights = model.weights.iter();
     let mut next = |tape: &mut Tape| tape.input("weight", weights.next().expect("a weight for every step"));
     let table = next(tape);
@@ -125,9 +158,11 @@ pub fn forward(gpu: &Gpu, model: &Model, memory: &Memory, pass: &[Piece]) -> Opt
             let all = times(tape, h, weight);
             let mut each = tape.split_heads(all, 1, heads);
             if asks {
-                let weight = next(tape);
-                each = norm(tape, each, weight);
-                each = tape.rotate(each, &turns);
+                if habits.key_norms {
+                    let weight = next(tape);
+                    each = norm(tape, each, weight);
+                }
+                each = tape.turn(each, &turns, habits.neighbours);
             }
             tape.value(each)
         });
@@ -146,7 +181,7 @@ pub fn forward(gpu: &Gpu, model: &Model, memory: &Memory, pass: &[Piece]) -> Opt
             let memory = [threads * 16, GROUPS * 8];
             gpu.run_groups("attend_crowd", &tensors, &params, [heads * few, 1], threads, &memory);
         }
-        for &[first, count, start, list] in &stretches {
+        for &[first, count, start, list] in &all.stretches {
             let mut params = [shared, rows, first, count, start, list, stride, width, 0].map(|n| n as u32);
             params[8] = scale;
             let grid = [count.div_ceil(16), heads];
@@ -187,6 +222,52 @@ pub fn forward(gpu: &Gpu, model: &Model, memory: &Memory, pass: &[Piece]) -> Opt
     Some(tape.value(scores))
 }
 
+/// Passes that were recorded. When everybody writes, one pass is like the other: the same commands, only the uploads are
+/// new. Two passes are alike if they have as many rows, lists as long, and as many scores.
+#[derive(Default)]
+pub struct Passes {
+    shelf: HashMap<[usize; 3], (Recording, Option<Tensor>)>,
+    pub recorded: usize,
+    pub played: usize,
+}
+
+/// Every recording keeps the memory of its results. More than so many are not worth it: then we begin anew.
+const SHELF: usize = 64;
+
+impl Passes {
+    /// The same as `forward`. A pass with a long stretch is computed in the ordinary way: its numbers are part of the
+    /// commands, and it hardly ever comes again.
+    pub fn forward(&mut self, gpu: &Gpu, model: &Model, memory: &Memory, pass: &[Piece]) -> Option<Tensor> {
+        let rows = rows_of(pass, streams(gpu));
+        if pass.is_empty() || !rows.stretches.is_empty() || gpu.line.get() < Line::Planned {
+            return forward(gpu, model, memory, pass);
+        }
+        let shape = [0, 4, 5].map(|i| rows.uploads[i].len());
+        if let Some((recording, scores)) = self.shelf.get(&shape) {
+            // The recording still holds what was uploaded when it was made: where people stood then, and what they said.
+            let uploads: Vec<Tensor> =
+                rows.uploads.iter().filter(|x| !x.is_empty()).map(|x| gpu.ids(x)).collect();
+            let tensors: Vec<(&Tensor, &Tensor)> = recording.uploads.iter().zip(&uploads).collect();
+            let change = Change { tensors: &tensors, ..Change::default() };
+            gpu.play(recording, &change).unwrap_or_else(|why| panic!("{why}"));
+            self.played += 1;
+            return scores.clone();
+        }
+        if self.shelf.len() == SHELF {
+            self.shelf.clear();
+        }
+        let (scores, recording) = gpu.record(|| compute(gpu, model, memory, &rows));
+        self.recorded += 1;
+        self.shelf.insert(shape, (recording, scores.clone()));
+        scores
+    }
+
+    /// Memory that the results of all recordings take.
+    pub fn bytes(&self) -> usize {
+        self.shelf.values().map(|(recording, _)| recording.bytes).sum()
+    }
+}
+
 /// Every pass has another number of rows, and results of every size stay in the pool. When it has grown by so many
 /// bytes, it is emptied.
 const SPARE: usize = 1 << 30;
@@ -197,12 +278,14 @@ pub struct Engine<'a> {
     pub model: &'a Model,
     pub memory: Memory,
     pub scheduler: Scheduler,
+    /// Play passes from recordings; None: work out every pass anew, as in episode 15.
+    pub passes: Option<Passes>,
 }
 
 impl Engine<'_> {
     pub fn new<'a>(gpu: &'a Gpu, model: &'a Model, settings: Settings, blocks: usize) -> Engine<'a> {
         let (memory, scheduler) = (Memory::new(gpu, &model.config, blocks), Scheduler::new(settings, blocks));
-        Engine { gpu, model, memory, scheduler }
+        Engine { gpu, model, memory, scheduler, passes: Some(Passes::default()) }
     }
 
     /// Bytes that are always there: the weights and the cache.
@@ -219,10 +302,13 @@ impl Engine<'_> {
 
     pub fn compute(&mut self, pass: &[Piece]) -> Vec<News> {
         let vocab = self.model.config.vocab;
-        let scores = forward(self.gpu, self.model, &self.memory, pass);
+        let scores = match &mut self.passes {
+            Some(passes) => passes.forward(self.gpu, self.model, &self.memory, pass),
+            None => forward(self.gpu, self.model, &self.memory, pass),
+        };
         let scores = scores.map(|scores| self.gpu.read(&scores)).unwrap_or_default();
         self.gpu.wait();
-        if self.gpu.memory() > self.fixed() + SPARE {
+        if self.gpu.memory() > self.fixed() + self.passes.as_ref().map_or(0, Passes::bytes) + SPARE {
             self.gpu.tidy();
         }
         self.scheduler.learn(pass, |row, temperature, rng| {

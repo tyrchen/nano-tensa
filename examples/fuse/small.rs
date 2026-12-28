@@ -54,7 +54,7 @@ pub fn small(bench: &Bench, _: &Limits) -> String {
         .flat_map(|i| {
             [
                 command(&add, &[&x[i], &other, &x[i + 1]], &[0], 1024, 32),
-                command(&norm, &[&x[i + 1], &even], &[1024], 1, 32),
+                command(&norm, &[&x[i + 1], &even], &[1024, 1e-6f32.to_bits()], 1, 32),
                 command(&multiply, &[&even, &weight, &h], &[1024], 1024, 32),
             ]
         })

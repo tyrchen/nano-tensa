@@ -5,7 +5,7 @@ use crate::ahead::{self, Writer};
 use crate::data::Rng;
 use crate::gpu::{Gpu, Tensor};
 use crate::learner::Learner;
-use crate::model::{Config, Model, Parts};
+use crate::model::{Config, Habits, Model, Parts};
 use crate::replay::{
     Change, Life, Line, Place, Recording, Step, Touched, Uses, follow, lives, rounds, share,
 };
@@ -238,7 +238,7 @@ fn blank_5_the_cache_is_full() {
 
 /// A tiny Qwen3 with random weights that are large enough: a wrong angle or a wrong row must change the scores.
 fn tiny(gpu: &Gpu) -> Model {
-    let parts = Parts::Qwen3 { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4 };
+    let parts = Parts::Open { key_heads: 2, head_width: 16, wide: 48, slowest: 1e4, habits: Habits::QWEN3 };
     let config = Config { vocab: 50, context: 64, dim: 32, heads: 4, layers: 2, parts };
     let mut model = Model::new(gpu, config, 1);
     for weight in &mut model.weights {

@@ -19,6 +19,9 @@ pub type Turn = (&'static str, String);
 /// The page the model reads: every turn between two marks, then the start of its own answer.
 /// It has learned to go on from exactly this form. `think` lets it think aloud first.
 pub fn page(words: &Words, turns: &[Turn], think: bool) -> Vec<u32> {
+    if !words.has("<|im_start|>") {
+        return plain_page(words, turns);
+    }
     let (start, end) = (words.mark("<|im_start|>"), words.mark("<|im_end|>"));
     let mut page = vec![];
     for (who, text) in turns {
@@ -40,10 +43,39 @@ pub fn page(words: &Words, turns: &[Turn], think: bool) -> Vec<u32> {
     page
 }
 
+/// The page of a model that marks only the beginning and the end of an answer, and writes out who speaks.
+fn plain_page(words: &Words, turns: &[Turn]) -> Vec<u32> {
+    let mut page = vec![words.mark("<|begin_of_sentence|>")];
+    // Between two marks it is one text: the tokenizer may glue the end of one line to the next.
+    let mut text = String::new();
+    for (who, said) in turns {
+        match *who {
+            "user" => text += &format!("User: {said}\n"),
+            "assistant" => {
+                page.extend(words.encode(&(std::mem::take(&mut text) + "Assistant: " + said)));
+                page.push(words.mark("<|end_of_sentence|>"));
+            }
+            _ => text += &format!("{said}\n"),
+        }
+    }
+    page.extend(words.encode(&(text + "Assistant: ")));
+    page
+}
+
+/// The marks that end an answer. The first one is what the model has learned to say.
+pub fn ends(words: &Words) -> Vec<u32> {
+    let names = if words.has("<|im_end|>") {
+        ["<|im_end|>", "<|endoftext|>"]
+    } else {
+        ["</s>", "<|end_of_sentence|>"]
+    };
+    names.map(|name| words.mark(name)).to_vec()
+}
+
 pub fn chat(gpu: &Gpu, words: &Words, model: &Model, seed: u64) -> Result<(), Box<dyn Error>> {
     println!("{}: {} 个参数。输入一句话,按回车;Ctrl-D 结束。", gpu.name(), model.config.parameters());
 
-    let ends = [words.mark("<|im_end|>"), words.mark("<|endoftext|>")];
+    let ends = ends(words);
     let mut rng = Rng(seed);
     let mut turns: Vec<Turn> = vec![];
     let mut lines = stdin().lock().lines();

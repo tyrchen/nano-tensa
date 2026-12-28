@@ -36,7 +36,7 @@ pub fn product(rows: usize, inner: usize, cols: usize, bits: usize) -> Work {
 pub fn one_token(config: &Config, past: usize, bits: Bits) -> Work {
     let (key_heads, head_width) = match config.parts {
         Parts::Small => (config.heads, config.dim / config.heads),
-        Parts::Qwen3 { key_heads, head_width, .. } => (key_heads, head_width),
+        Parts::Open { key_heads, head_width, .. } => (key_heads, head_width),
     };
     let mut total = Work::default();
     for (name, [_, rows, cols]) in config.layout() {

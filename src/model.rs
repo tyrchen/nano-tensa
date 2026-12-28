@@ -29,7 +29,7 @@ pub enum Parts {
     Small,
     /// Places by rotation, keys and values shared between heads, norms with weights, and a
     /// gate in the feed-forward step.
-    Qwen3 {
+    Open {
         /// How many heads have keys and values of their own; the others share them.
         key_heads: usize,
         head_width: usize,
@@ -37,7 +37,24 @@ pub enum Parts {
         wide: usize,
         /// The slowest rotation takes about this many characters to turn by one radian.
         slowest: f64,
+        habits: Habits,
     },
+}
+
+/// What open models of one family do in one way and those of another in another way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Habits {
+    /// Do questions and keys have norms of their own?
+    pub key_norms: bool,
+    /// Which two numbers of a row are a point that is turned: neighbours, or two that are half a row apart?
+    pub neighbours: bool,
+    /// A norm adds this before it divides, so that it never divides by 0.
+    pub floor: f32,
+}
+
+impl Habits {
+    pub const QWEN3: Habits = Habits { key_norms: true, neighbours: false, floor: 1e-6 };
+    pub const ERNIE: Habits = Habits { key_norms: false, neighbours: true, floor: 1e-5 };
 }
 
 /// 64 characters are enough for eight lines of seven, with their punctuation.
@@ -71,7 +88,7 @@ impl Config {
                 vec![],
             ),
             // The names in the file. These matrices lie on their side: [out, in].
-            Parts::Qwen3 { key_heads, head_width, wide, .. } => (
+            Parts::Open { key_heads, head_width, wide, .. } => (
                 vec![("model.embed_tokens.weight", [1, vocab, dim])],
                 vec![
                     ("input_layernorm.weight", [1, 1, dim]),
@@ -89,6 +106,9 @@ impl Config {
                 vec![("model.norm.weight", [1, 1, dim])],
             ),
         };
+        let bare = matches!(self.parts, Parts::Open { habits, .. } if !habits.key_norms);
+        let there = |(name, _): &&(&str, _)| !(bare && ["q_norm", "k_norm"].iter().any(|x| name.contains(x)));
+        let layer: Vec<_> = layer.iter().filter(there).copied().collect();
         let layers = (0..self.layers).flat_map(|i| {
             layer.iter().map(move |(name, shape)| (format!("model.layers.{i}.{name}"), *shape))
         });
@@ -105,26 +125,36 @@ impl Config {
         let json = Json::parse(&fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?)?;
         let number = |name: &str| json[name].number().ok_or(format!("{path}: no {name}"));
         let size = |name: &str| number(name).map(|n| n as usize);
-        // Another kind of model would load and then talk nonsense: refuse it here.
-        if json["model_type"].text() != Some("qwen3")
-            || json["tie_word_embeddings"] != Json::Bool(true)
-            || json["rope_scaling"] != Json::Null
-            || json["use_sliding_window"] == Json::Bool(true)
-            || number("rms_norm_eps")? != 1e-6
-        {
-            return Err(format!("{path}: this engine reads only small Qwen3 models").into());
-        }
+        // A model with other habits would load and then talk nonsense: refuse it here.
+        let yes = |name: &str| json[name] == Json::Bool(true);
+        let habits = || -> Option<Habits> {
+            let family = match json["model_type"].text() {
+                Some("qwen3") => Habits::QWEN3,
+                Some("ernie4_5") => Habits::ERNIE,
+                _ => return None,
+            };
+            let strange = ["use_sliding_window", "use_bias", "attention_bias"].into_iter().any(yes);
+            let usual = yes("tie_word_embeddings")
+                && json["rope_scaling"] == Json::Null
+                && json["hidden_act"].text() == Some("silu");
+            let floor = number("rms_norm_eps").ok()? as f32;
+            (usual && !strange).then_some(Habits { floor, ..family })
+        };
+        let Some(habits) = habits() else {
+            return Err(format!("{path}: this engine reads only small Qwen3 and ERNIE 4.5 models").into());
+        };
         Ok(Config {
             vocab: size("vocab_size")?,
             context: size("max_position_embeddings")?,
             dim: size("hidden_size")?,
             heads: size("num_attention_heads")?,
             layers: size("num_hidden_layers")?,
-            parts: Parts::Qwen3 {
+            parts: Parts::Open {
                 key_heads: size("num_key_value_heads")?,
                 head_width: size("head_dim")?,
                 wide: size("intermediate_size")?,
                 slowest: number("rope_theta")?,
+                habits,
             },
         })
     }
@@ -184,10 +214,11 @@ impl Model {
         mut cache: Option<&mut Cache>,
     ) -> Var {
         let Config { dim, heads, .. } = self.config;
-        let (open, key_heads, head_width) = match self.config.parts {
-            Parts::Small => (false, heads, dim / heads),
-            Parts::Qwen3 { key_heads, head_width, .. } => (true, key_heads, head_width),
+        let (open, key_heads, head_width, habits) = match self.config.parts {
+            Parts::Small => (false, heads, dim / heads, Habits::QWEN3),
+            Parts::Open { key_heads, head_width, habits, .. } => (true, key_heads, head_width, habits),
         };
+        tape.floor = habits.floor;
         for weight in &self.weights {
             tape.input("weight", weight);
         }
@@ -202,7 +233,7 @@ impl Model {
         let table = next();
         let mut x;
         let mut turns = None;
-        if let Parts::Qwen3 { slowest, .. } = self.config.parts {
+        if let Parts::Open { slowest, .. } = self.config.parts {
             x = tape.embed(table, tokens);
             turns = Some(angles(tape.gpu, start, chars, head_width, slowest));
         } else {
@@ -222,8 +253,10 @@ impl Model {
                     let all = tape.matmul(h, next(), open);
                     let mut each = tape.split_heads(all, batch, heads);
                     if let (Some(turns), true) = (&turns, asks) {
-                        each = norm(tape, each, Some(next()));
-                        each = tape.rotate(each, turns);
+                        if habits.key_norms {
+                            each = norm(tape, each, Some(next()));
+                        }
+                        each = tape.turn(each, turns, habits.neighbours);
                     }
                     each
                 });

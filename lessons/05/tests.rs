@@ -5,7 +5,7 @@ use crate::chat::{Turn, page};
 use crate::data::Rng;
 use crate::gpu::{Gpu, Tensor};
 use crate::json::Json;
-use crate::model::{Config, Model, Parts, angles};
+use crate::model::{Config, Habits, Model, Parts, angles};
 use crate::tape::Tape;
 use crate::weights::Weights;
 use crate::words::Words;
@@ -149,13 +149,16 @@ const ODD: Config = Config {
     dim: 20,
     heads: 4,
     layers: 2,
-    parts: Parts::Qwen3 { key_heads: 2, head_width: 6, wide: 28, slowest: 1e6 },
+    parts: Parts::Open { key_heads: 2, head_width: 6, wide: 28, slowest: 1e6, habits: Habits::QWEN3 },
 };
 
 /// Like the real model: two sets of keys, 8 wide, are together as wide as a row. The matrices for keys and
 /// values are square, and one that lies the wrong way round fits all the same.
-const SQUARE: Config =
-    Config { dim: 16, parts: Parts::Qwen3 { key_heads: 2, head_width: 8, wide: 28, slowest: 1e6 }, ..ODD };
+const SQUARE: Config = Config {
+    dim: 16,
+    parts: Parts::Open { key_heads: 2, head_width: 8, wide: 28, slowest: 1e6, habits: Habits::QWEN3 },
+    ..ODD
+};
 
 const TEXT: [u32; 12] = [0, 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5];
 
@@ -179,7 +182,7 @@ fn scores(gpu: &Gpu, model: &Model, tokens: &[u32], batch: usize) -> Vec<f32> {
 fn plain(gpu: &Gpu, model: &Model, tokens: &[u32]) -> Vec<f32> {
     type Rows = Vec<Vec<f64>>;
     let Config { heads, .. } = model.config;
-    let Parts::Qwen3 { key_heads, head_width: width, slowest, .. } = model.config.parts else { panic!() };
+    let Parts::Open { key_heads, head_width: width, slowest, .. } = model.config.parts else { panic!() };
     let read = |t: &Tensor| -> Rows {
         gpu.read(t).chunks(t.shape[2]).map(|r| r.iter().map(|&x| x as f64).collect()).collect()
     };

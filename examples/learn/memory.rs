@@ -33,7 +33,7 @@ fn forward(gpu: &Gpu, model: &Model, tokens: &Tensor, places: &Tensor, batch: us
     };
     let norm = |x: &Tensor| {
         let y = gpu.empty(x.shape);
-        gpu.run("rmsnorm", &[x, &y], &[dim as u32], [x.shape[1], 1, 1]);
+        gpu.run("rmsnorm", &[x, &y], &[dim as u32, 1e-6f32.to_bits()], [x.shape[1], 1, 1]);
         y
     };
     let swap = |x: &Tensor, m: usize, n: usize, shape| {

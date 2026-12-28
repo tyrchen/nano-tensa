@@ -5,7 +5,7 @@ use crate::data::Rng;
 use crate::four::{GROUP, bf16, bytes, choose_scale, pack, squeeze, step};
 use crate::gpu::Gpu;
 use crate::limits::{Bits, one_token, one_token_in_four};
-use crate::model::{Config, Parts};
+use crate::model::{Config, Habits, Parts};
 use crate::my_gpu;
 
 /// Lies in C before the kernel starts, and behind it.
@@ -126,7 +126,7 @@ fn blank_4_long_rows() {
 
 #[test]
 fn blank_5_what_one_token_takes() {
-    let parts = Parts::Qwen3 { key_heads: 1, head_width: 32, wide: 64, slowest: 1e6 };
+    let parts = Parts::Open { key_heads: 1, head_width: 32, wide: 64, slowest: 1e6, habits: Habits::QWEN3 };
     let config = Config { vocab: 100, context: 64, dim: 32, heads: 2, layers: 1, parts };
     let past = 9;
     let work = one_token_in_four(&config, past);

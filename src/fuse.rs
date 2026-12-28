@@ -3,6 +3,7 @@
 //! Commands wait on a list until somebody wants to see a result. Then `plan` reads the list once more and puts
 //! neighbours together, `source` writes the kernel for them, and gpu.rs compiles it and keeps it for the next time.
 
+use crate::dice::DROP;
 use crate::gpu::{Command, Tensor};
 use crate::product::GROUP;
 use std::collections::HashMap;
@@ -21,16 +22,18 @@ pub enum Fuse {
 }
 
 /// The small steps: one number of the result from one number of every input, called A and B. Some need a sum over
-/// the whole row first: S is the first one, T the second.
-const STEPS: [(&str, &[&str], &str); 8] = [
+/// the whole row first: S is the first one, T the second. E is the floor of a norm, D the
+/// dice of drop.metal, i the place of the number.
+const STEPS: [(&str, &[&str], &str); 9] = [
     ("add", &[], "A + B"),
     ("multiply", &[], "A * B"),
     ("relu", &[], "max(A, 0.0f)"),
     ("relu_back", &[], "A > 0 ? B : 0"),
     ("silu", &[], "A / (1 + exp(-A))"),
     ("silu_back", &[], "B / (1 + exp(-A)) * (1 + A - A / (1 + exp(-A)))"),
-    ("rmsnorm", &["A * A"], "A * rsqrt(S / cols + 1e-6f)"),
-    ("rmsnorm_back", &["A * A", "A * B"], "rsqrt(S / cols + 1e-6f) * (B - A * T / (S + 1e-6f * cols))"),
+    ("rmsnorm", &["A * A"], "A * rsqrt(S / cols + E)"),
+    ("rmsnorm_back", &["A * A", "A * B"], "rsqrt(S / cols + E) * (B - A * T / (S + E * cols))"),
+    ("drop", &[], "keep_or_drop(A, D, i)"),
 ];
 
 /// Metal hands a kernel at most 31 blocks of memory.
@@ -56,6 +59,21 @@ pub enum From {
     Row(usize),
 }
 
+/// What a norm adds to the mean of the squares, as the bits of a float: only then can two shapes be compared.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Floor(pub u32);
+
+impl Default for Floor {
+    fn default() -> Floor {
+        Floor(1e-6f32.to_bits())
+    }
+}
+
+/// The floor of a command, if it is a norm.
+fn floor(command: &Command) -> Option<Floor> {
+    has_sum(command.step?).then(|| command.params.get(1).map_or(Floor::default(), |&bits| Floor(bits)))
+}
+
 /// All that the text of a kernel depends on. Two groups with the same shape share one kernel.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Shape {
@@ -65,6 +83,7 @@ pub struct Shape {
     pub written: Vec<usize>,
     /// Numbers in a row; 0 if the kernel does not care.
     pub cols: usize,
+    pub floor: Floor,
 }
 
 impl Shape {
@@ -120,6 +139,10 @@ impl Group {
     pub fn takes(&self, next: &Command) -> bool {
         let tensors: usize = self.commands.iter().map(|command| command.tensors.len()).sum();
         let sums = has_sum(next.step.unwrap());
+        // 0. One kernel has one floor.
+        if sums && self.commands.iter().filter_map(floor).any(|x| Some(x) != floor(next)) {
+            return false;
+        }
         // 1. Only the same shape walks together.
         size(&self.commands[0]) == size(next)
             // 2. A sum is ready when the whole row has been read. A second sum over what came out of the first
@@ -151,6 +174,7 @@ impl Group {
             && [&norm.kernel, &weigh.kernel] == ["rmsnorm", "multiply"]
             && weigh.inputs()[0].is(norm.result())
             && next.inputs()[0].is(weigh.result())
+            && floor(norm) == Some(Floor::default())
             && [norm, weigh].iter().all(|command| command.result().holders() == 2)
     }
 
@@ -202,6 +226,7 @@ impl Group {
             };
             shape.steps.push((command.step.unwrap(), command.inputs().iter().map(&mut from).collect()));
         }
+        shape.floor = self.commands.iter().find_map(floor).unwrap_or_default();
         shape.written = self.written();
         if shape.needs_cols() {
             shape.cols = cols;
@@ -286,12 +311,23 @@ pub fn fill(text: &str, n: usize, from: &[From]) -> String {
     text.chars().map(word).collect()
 }
 
+/// The text of step n of a shape, with every name in its place.
+fn formula(shape: &Shape, n: usize, text: &str) -> String {
+    let from = &shape.steps[n].1;
+    let text = fill(text, n, from).replace('E', &format!("{:?}f", f32::from_bits(shape.floor.0)));
+    match from[..] {
+        // Not a number of a row, but the memory itself.
+        [_, From::Memory(dice) | From::Row(dice)] => text.replace('D', &format!("m{dice}")),
+        _ => text,
+    }
+}
+
 /// The sums of a kernel: what each is called, and what it adds up. Step 2 has s2 and perhaps t2.
 fn sums(shape: &Shape) -> Vec<(String, String)> {
     let mut sums = vec![];
-    for (n, (step, from)) in shape.steps.iter().enumerate() {
+    for (n, (step, _)) in shape.steps.iter().enumerate() {
         for (letter, text) in ["s", "t"].iter().zip(STEPS[*step].1) {
-            sums.push((format!("{letter}{n}"), fill(text, n, from)));
+            sums.push((format!("{letter}{n}"), formula(shape, n, text)));
         }
     }
     sums
@@ -317,14 +353,10 @@ pub fn source(shape: &Shape) -> String {
     places.extend(shape.written.iter().map(|n| format!("device float* y{n}")));
     let places: Vec<String> =
         places.iter().enumerate().map(|(n, place)| format!("{place} [[buffer({n})]]")).collect();
-    let head = format!(
-        "#include <metal_stdlib>\nusing namespace metal;\nkernel void fused({}",
-        places.join(",\n                  ")
-    );
-    let line = |n: usize| {
-        let (step, from) = &shape.steps[n];
-        format!("float v{n} = {};", fill(STEPS[*step].2, n, from))
-    };
+    let drops = shape.steps.iter().any(|(step, _)| STEPS[*step].0 == "drop");
+    let start = if drops { DROP } else { "#include <metal_stdlib>\nusing namespace metal;\n" };
+    let head = format!("{start}kernel void fused({}", places.join(",\n                  "));
+    let line = |n: usize| format!("float v{n} = {};", formula(shape, n, STEPS[shape.steps[n].0].2));
     let writes = shape.written.iter().map(|n| format!("y{n}[i] = v{n};"));
     let all: Vec<String> = (0..shape.steps.len()).map(line).chain(writes).collect();
     let (cols, sums) = (shape.cols, sums(shape));
