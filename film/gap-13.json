@@ -1,0 +1,47 @@
+{"date":"2026-12-28 00:26","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'","provisional":false,
+"recipe":"BF16",
+"apart":[
+{"tokens":128,"wall_ms":115.5069,"tokens_per_second":1108.2,"share_of_ceiling":0.6304,"sum_ms":115.5069,
+"steps":[
+{"step":"ceiling","title":"天花板:每一块的字节或乘法,按芯片的上限","ms":72.8134},
+{"step":"products","title":"矩阵乘法","ms":12.0689},
+{"step":"loss","title":"损失和它的梯度","ms":3.2915},
+{"step":"narrow","title":"变成 16 位","ms":1.1777},
+{"step":"norms and the rest","title":"归一化和其余的小计算","ms":0.4969},
+{"step":"embed","title":"查表","ms":-4.2137},
+{"step":"update","title":"更新权重","ms":28.3222},
+{"step":"together","title":"合在一起跑,和单独相加的差","ms":0.9163},
+{"step":"still","title":"GPU 停着","ms":0.6338}
+],
+"alone":[
+{"kind":"products","commands":759,"ceiling_ms":20.1334,"ms":32.72996,"gpu_ms":32.2023,"gpu_stands_still_ms":0.5277,"command_buffers":1.00,"cpu_ms":{"the rest":0.0100,"wait":32.4231,"write commands":0.2969},"meanwhile_ms":{"on the way to the GPU and back":0.2208,"the rest":0.0100,"write commands":0.2969},"runs_ms":[32.66721,32.68654,32.71700,32.72996,32.75067,32.79662,33.17000],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"loss","commands":1,"ceiling_ms":0.5339,"ms":4.00050,"gpu_ms":3.8254,"gpu_stands_still_ms":0.1751,"command_buffers":1.00,"cpu_ms":{"the rest":0.0075,"wait":3.9817,"write commands":0.0113},"meanwhile_ms":{"on the way to the GPU and back":0.1563,"the rest":0.0075,"write commands":0.0113},"runs_ms":[3.95788,3.96946,3.98521,4.00050,4.01942,4.02579,4.10904],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"narrow","commands":843,"ceiling_ms":4.1086,"ms":5.76475,"gpu_ms":5.2863,"gpu_stands_still_ms":0.4785,"command_buffers":1.00,"cpu_ms":{"the rest":0.0173,"wait":5.4934,"write commands":0.2541},"meanwhile_ms":{"on the way to the GPU and back":0.2071,"the rest":0.0173,"write commands":0.2541},"runs_ms":[5.74542,5.75217,5.75638,5.76475,5.79379,5.83079,6.04350],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"norms and the rest","commands":899,"ceiling_ms":6.9440,"ms":8.06688,"gpu_ms":7.4409,"gpu_stands_still_ms":0.6260,"command_buffers":1.00,"cpu_ms":{"the rest":0.0110,"wait":7.6422,"write commands":0.4136},"meanwhile_ms":{"on the way to the GPU and back":0.2013,"the rest":0.0110,"write commands":0.4136},"runs_ms":[8.02033,8.04738,8.05029,8.06688,8.06942,8.12338,8.42229],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"embed","commands":2,"ceiling_ms":4.2749,"ms":0.19467,"gpu_ms":0.0612,"gpu_stands_still_ms":0.1335,"command_buffers":1.00,"cpu_ms":{"the rest":0.0054,"wait":0.1794,"write commands":0.0099},"meanwhile_ms":{"on the way to the GPU and back":0.1182,"the rest":0.0054,"write commands":0.0099},"runs_ms":[0.18746,0.18933,0.19317,0.19467,0.19483,0.19950,0.22608],"others_percent":[0.00,0.00,0.00],"attempts":3,"full_pace":true,"steady":false,"provisional":false},
+{"kind":"update","commands":310,"ceiling_ms":36.8185,"ms":65.80896,"gpu_ms":65.1407,"gpu_stands_still_ms":0.6682,"command_buffers":1.00,"cpu_ms":{"the rest":0.0158,"wait":65.5555,"write commands":0.2376},"meanwhile_ms":{"on the way to the GPU and back":0.4148,"the rest":0.0158,"write commands":0.2376},"runs_ms":[65.58675,65.68467,65.76058,65.80896,65.90633,65.96633,161.78633],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false}
+]},
+{"tokens":1024,"wall_ms":460.2915,"tokens_per_second":2224.7,"share_of_ceiling":0.6437,"sum_ms":460.2915,
+"steps":[
+{"step":"ceiling","title":"天花板:每一块的字节或乘法,按芯片的上限","ms":296.2682},
+{"step":"products","title":"矩阵乘法","ms":89.6970},
+{"step":"attention","title":"注意力","ms":30.5806},
+{"step":"loss","title":"损失和它的梯度","ms":4.8894},
+{"step":"narrow","title":"变成 16 位","ms":4.8117},
+{"step":"norms and the rest","title":"归一化和其余的小计算","ms":17.1469},
+{"step":"embed","title":"查表","ms":-2.1507},
+{"step":"update","title":"更新权重","ms":41.5291},
+{"step":"together","title":"合在一起跑,和单独相加的差","ms":-23.2384},
+{"step":"still","title":"GPU 停着","ms":0.7577}
+],
+"alone":[
+{"kind":"products","commands":591,"ceiling_ms":111.5092,"ms":201.74254,"gpu_ms":201.2062,"gpu_stands_still_ms":0.5363,"command_buffers":1.00,"cpu_ms":{"the rest":0.0159,"wait":201.4653,"write commands":0.2613},"meanwhile_ms":{"on the way to the GPU and back":0.2591,"the rest":0.0159,"write commands":0.2613},"runs_ms":[199.59271,199.78592,200.54129,201.74254,203.06917,203.46696,204.87175],"others_percent":[0.00,0.00,0.20],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"attention","commands":84,"ceiling_ms":67.0879,"ms":97.96733,"gpu_ms":97.6685,"gpu_stands_still_ms":0.2988,"command_buffers":1.00,"cpu_ms":{"the rest":0.0176,"wait":97.8816,"write commands":0.0681},"meanwhile_ms":{"on the way to the GPU and back":0.2131,"the rest":0.0176,"write commands":0.0681},"runs_ms":[97.92433,97.94133,97.95012,97.96733,97.97025,98.03429,98.08892],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"loss","commands":1,"ceiling_ms":4.2713,"ms":9.38871,"gpu_ms":9.1607,"gpu_stands_still_ms":0.2280,"command_buffers":1.00,"cpu_ms":{"the rest":0.0107,"wait":9.3617,"write commands":0.0163},"meanwhile_ms":{"on the way to the GPU and back":0.2009,"the rest":0.0107,"write commands":0.0163},"runs_ms":[9.27137,9.30975,9.35954,9.38871,9.54288,9.82700,10.05742],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"narrow","commands":507,"ceiling_ms":20.7781,"ms":26.04463,"gpu_ms":25.5898,"gpu_stands_still_ms":0.4549,"command_buffers":1.00,"cpu_ms":{"the rest":0.0182,"wait":25.8231,"write commands":0.2034},"meanwhile_ms":{"on the way to the GPU and back":0.2333,"the rest":0.0182,"write commands":0.2034},"runs_ms":[25.95200,25.95254,26.02333,26.04463,26.06829,26.15775,26.34238],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"norms and the rest","commands":843,"ceiling_ms":51.5031,"ms":69.89267,"gpu_ms":68.6500,"gpu_stands_still_ms":1.2427,"command_buffers":1.00,"cpu_ms":{"the rest":0.0370,"wait":69.3515,"write commands":0.5042},"meanwhile_ms":{"on the way to the GPU and back":0.7015,"the rest":0.0370,"write commands":0.5042},"runs_ms":[69.06008,69.11129,69.52054,69.89267,70.00133,70.09854,70.18367],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"embed","commands":2,"ceiling_ms":4.3001,"ms":2.41471,"gpu_ms":2.1494,"gpu_stands_still_ms":0.2653,"command_buffers":1.00,"cpu_ms":{"the rest":0.0119,"wait":2.3683,"write commands":0.0345},"meanwhile_ms":{"on the way to the GPU and back":0.2189,"the rest":0.0119,"write commands":0.0345},"runs_ms":[2.38563,2.41092,2.41225,2.41471,2.41550,2.44787,2.46979],"others_percent":[0.13,0.00,0.00],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+{"kind":"update","commands":310,"ceiling_ms":36.8185,"ms":79.33325,"gpu_ms":78.3476,"gpu_stands_still_ms":0.9857,"command_buffers":1.00,"cpu_ms":{"the rest":0.0323,"wait":78.8673,"write commands":0.4337},"meanwhile_ms":{"on the way to the GPU and back":0.5197,"the rest":0.0323,"write commands":0.4337},"runs_ms":[78.59392,78.95392,79.01458,79.33325,79.43917,79.70354,244.25867],"others_percent":[0.00,0.00,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false}
+]}
+]
+}
