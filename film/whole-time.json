@@ -1,0 +1,36 @@
+{"date":"2026-12-27 22:43","machine":"Apple M5 Pro","macos":"27.0.1","power":"Now drawing from 'AC Power'","model":"Qwen/Qwen3-0.6B","provisional":false,
+"crowd":[
+{"weights":"4 bits","passes":[
+{"people":1,"way":"anew","ms":2.7974,"gpu_ms":1.9503,"queue_ms":0.0564,"runs":[2.7274,2.7384,2.7565,2.7740,2.7855,2.7974,2.8042,2.8559,2.8567,2.8689,2.9142],"others_percent":[0.59,0.00,1.17],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+{"people":1,"way":"played","ms":2.5112,"gpu_ms":1.9349,"queue_ms":0.2299,"runs":[2.4450,2.4641,2.4955,2.4993,2.5100,2.5112,2.5122,2.5142,2.5530,2.5799,2.6212],"others_percent":[0.29,0.42,0.19],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+{"people":8,"way":"anew","ms":8.4888,"gpu_ms":6.0911,"queue_ms":0.0666,"runs":[8.2745,8.3262,8.3988,8.4677,8.4754,8.4888,8.5264,8.5617,8.7437,8.7924,8.9020],"others_percent":[0.00,0.05,1.73],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+{"people":8,"way":"played","ms":8.7565,"gpu_ms":6.1215,"queue_ms":0.3043,"runs":[8.6851,8.7136,8.7251,8.7285,8.7342,8.7565,8.7657,8.8132,8.8966,8.9232,8.9892],"others_percent":[0.44,0.21,0.14],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"people":16,"way":"anew","ms":14.1534,"gpu_ms":10.4081,"queue_ms":0.0725,"runs":[13.9482,14.0283,14.0719,14.0800,14.1305,14.1534,14.1566,14.2185,14.2210,14.2345,14.2885],"others_percent":[1.28,0.00,1.08],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"people":16,"way":"played","ms":13.8261,"gpu_ms":10.3080,"queue_ms":0.2903,"runs":[13.4445,13.6706,13.7184,13.7481,13.7577,13.8261,13.8777,14.0419,14.1765,14.1915,14.9958],"others_percent":[9.37,5.92,3.69],"attempts":3,"full_pace":true,"steady":true,"provisional":false},
+{"people":32,"way":"anew","ms":18.3857,"gpu_ms":11.8273,"queue_ms":0.0842,"runs":[17.8790,18.1148,18.2290,18.3092,18.3776,18.3857,18.4591,18.4981,18.5017,18.5338,18.9065],"others_percent":[5.14,2.70,5.44],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"people":32,"way":"played","ms":17.8535,"gpu_ms":11.8494,"queue_ms":0.2518,"runs":[17.6628,17.6685,17.7121,17.7980,17.8520,17.8535,17.8765,17.9008,17.9144,18.1899,18.2396],"others_percent":[9.11,3.65,0.22],"attempts":1,"full_pace":true,"steady":true,"provisional":false}
+]},
+{"weights":"FP32","passes":[
+{"people":1,"way":"anew","ms":10.1400,"gpu_ms":9.3087,"queue_ms":0.0897,"runs":[10.0457,10.0776,10.1207,10.1281,10.1353,10.1400,10.1418,10.1431,10.1541,10.1677,10.2147],"others_percent":[1.94,0.00,2.20],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"people":1,"way":"played","ms":9.7282,"gpu_ms":9.3197,"queue_ms":0.2408,"runs":[9.6465,9.6469,9.6826,9.6828,9.7112,9.7282,9.7348,9.7874,9.8839,9.9248,9.9430],"others_percent":[0.89,0.15,0.90],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"people":8,"way":"anew","ms":20.2022,"gpu_ms":17.3436,"queue_ms":0.1550,"runs":[19.8834,20.0578,20.1556,20.1566,20.1862,20.2022,20.3662,20.5578,20.6274,20.6469,20.7372],"others_percent":[0.00,0.79,0.00],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"people":8,"way":"played","ms":19.6522,"gpu_ms":17.5234,"queue_ms":0.4332,"runs":[19.1378,19.3338,19.3856,19.5292,19.6364,19.6522,19.8076,19.8245,19.8305,19.8956,19.9443],"others_percent":[0.36,0.04,0.85],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"people":16,"way":"anew","ms":17.5878,"gpu_ms":13.5661,"queue_ms":0.1058,"runs":[17.1411,17.3969,17.4450,17.5301,17.5403,17.5878,17.6932,17.8605,17.9636,18.5364,18.9153],"others_percent":[0.20,0.23,0.71],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"people":16,"way":"played","ms":17.3980,"gpu_ms":13.5478,"queue_ms":0.3985,"runs":[16.9880,17.0254,17.0700,17.1124,17.3851,17.3980,17.7666,18.1517,18.3448,18.4832,18.6440],"others_percent":[1.15,0.32,1.62],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+{"people":32,"way":"anew","ms":21.3500,"gpu_ms":14.7650,"queue_ms":0.1018,"runs":[20.7838,20.8961,20.9162,21.0591,21.1933,21.3500,21.3676,21.4235,21.5337,21.5963,21.6708],"others_percent":[0.21,0.53,1.54],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+{"people":32,"way":"played","ms":20.9242,"gpu_ms":14.6500,"queue_ms":0.3867,"runs":[20.4751,20.6219,20.7416,20.8194,20.8830,20.9242,20.9310,21.3450,21.6141,21.7963,22.6936],"others_percent":[0.19,0.29,0.27],"attempts":1,"full_pace":true,"steady":true,"provisional":false}
+]}
+],
+"teaching":[
+{"weights":"4 bits","dice":false,"ms":369.9406,"answer_tokens":217.0000,"runs":[365.4090,365.5400,367.3682,369.9406,376.2303,382.2378,383.4969],"others_percent":[0.82,1.03,1.10],"attempts":11,"full_pace":true,"steady":true,"provisional":false},
+{"weights":"4 bits","dice":true,"ms":363.0527,"answer_tokens":217.0000,"runs":[356.7183,357.8283,359.1269,363.0527,365.3861,367.0724,380.5015],"others_percent":[0.17,2.52,0.84],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+{"weights":"FP32","dice":false,"ms":310.9850,"answer_tokens":217.0000,"runs":[304.2709,304.4428,305.7270,310.9850,313.9810,314.7125,321.3932],"others_percent":[0.00,1.45,0.12],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+{"weights":"FP32","dice":true,"ms":306.3268,"answer_tokens":217.0000,"runs":[301.5221,303.0517,306.0729,306.3268,307.5398,310.4658,317.8521],"others_percent":[0.86,1.76,0.89],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"weights":"BF16","dice":false,"ms":150.5202,"answer_tokens":217.0000,"runs":[149.2339,149.3694,149.3932,150.5202,152.2256,154.2134,154.9333],"others_percent":[0.16,0.51,0.69],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"weights":"BF16","dice":true,"ms":152.9846,"answer_tokens":217.0000,"runs":[151.6113,151.6985,152.5724,152.9846,153.0843,154.6360,154.7530],"others_percent":[0.00,0.45,0.17],"attempts":1,"full_pace":true,"steady":true,"provisional":false}
+],
+"drop":{"numbers":67108864,"least_ms":1.8424,"share_of_ceiling":0.9134,"gpu_ms":2.0171,"runs":[1.9911,1.9933,2.0023,2.0122,2.0136,2.0171,2.0508,2.0533,2.0561,2.1164,2.1329],"others_percent":[2.81,2.06,1.06],"attempts":2,"full_pace":true,"steady":true,"provisional":false},
+"ready":[
+{"way":"in memory","ms":1782.2345,"runs":[1774.0390,1782.2345,1821.2887],"others_percent":[1.60,0.64,0.63],"attempts":1,"full_pace":true,"steady":true,"provisional":false},
+{"way":"through files","ms":9283.3910,"runs":[9038.3992,9283.3910,10078.3269],"others_percent":[0.00,3.65,5.14],"attempts":1,"full_pace":true,"steady":true,"provisional":false}
+]}

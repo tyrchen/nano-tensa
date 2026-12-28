@@ -4,61 +4,55 @@
 {"episode":7,"value":1351.9000,"times_faster_than_the_last":3.2350},
 {"episode":10,"value":1409.2000,"times_faster_than_the_last":1.0424},
 {"episode":11,"value":2297.6000,"times_faster_than_the_last":1.6304},
-{"episode":12,"value":null,"times_faster_than_the_last":null},
-{"episode":13,"value":null,"times_faster_than_the_last":null},
-{"episode":14,"value":null,"times_faster_than_the_last":null},
-{"episode":15,"value":null,"times_faster_than_the_last":null},
-{"episode":16,"value":null,"times_faster_than_the_last":null}
+{"episode":12,"value":2695.1000,"times_faster_than_the_last":1.1730},
+{"episode":13,"value":2755.1000,"times_faster_than_the_last":1.0223},
+{"episode":14,"value":2704.4000,"times_faster_than_the_last":0.9816},
+{"episode":15,"value":1529.2000,"times_faster_than_the_last":0.5654},
+{"episode":16,"value":2742.2000,"times_faster_than_the_last":1.7932}
 ]},
 {"name":"小模型训练一步","unit":"毫秒","rows":[
 {"episode":3,"value":67.6600,"times_faster_than_the_last":null},
 {"episode":7,"value":38.1000,"times_faster_than_the_last":1.7759},
 {"episode":10,"value":38.0800,"times_faster_than_the_last":1.0005},
 {"episode":11,"value":24.2500,"times_faster_than_the_last":1.5703},
-{"episode":12,"value":null,"times_faster_than_the_last":null},
-{"episode":13,"value":null,"times_faster_than_the_last":null},
-{"episode":14,"value":null,"times_faster_than_the_last":null},
-{"episode":15,"value":null,"times_faster_than_the_last":null},
-{"episode":16,"value":null,"times_faster_than_the_last":null}
+{"episode":12,"value":23.6200,"times_faster_than_the_last":1.0267},
+{"episode":13,"value":19.9200,"times_faster_than_the_last":1.1857},
+{"episode":14,"value":19.8600,"times_faster_than_the_last":1.0030},
+{"episode":15,"value":24.4800,"times_faster_than_the_last":0.8113},
+{"episode":16,"value":19.8700,"times_faster_than_the_last":1.2320}
 ]},
 {"name":"Qwen3-0.6B 写字,FP32","unit":"每秒几个 token","rows":[
 {"episode":6,"value":30.5000,"times_faster_than_the_last":null},
 {"episode":7,"value":54.7000,"times_faster_than_the_last":1.7934},
 {"episode":10,"value":59.8000,"times_faster_than_the_last":1.0932},
 {"episode":11,"value":98.0000,"times_faster_than_the_last":1.6388},
-{"episode":12,"value":null,"times_faster_than_the_last":null},
-{"episode":13,"value":null,"times_faster_than_the_last":null},
-{"episode":14,"value":null,"times_faster_than_the_last":null},
-{"episode":15,"value":null,"times_faster_than_the_last":null},
-{"episode":16,"value":null,"times_faster_than_the_last":null}
+{"episode":12,"value":108.8000,"times_faster_than_the_last":1.1102},
+{"episode":13,"value":108.6000,"times_faster_than_the_last":0.9982},
+{"episode":14,"value":108.3000,"times_faster_than_the_last":0.9972},
+{"episode":15,"value":96.8000,"times_faster_than_the_last":0.8938},
+{"episode":16,"value":111.6000,"times_faster_than_the_last":1.1529}
 ]},
 {"name":"Qwen3-0.6B 写字,4 比特","unit":"每秒几个 token","rows":[
 {"episode":9,"value":79.2000,"times_faster_than_the_last":null},
 {"episode":10,"value":96.6000,"times_faster_than_the_last":1.2197},
 {"episode":11,"value":268.7000,"times_faster_than_the_last":2.7816},
-{"episode":12,"value":null,"times_faster_than_the_last":null},
-{"episode":13,"value":null,"times_faster_than_the_last":null},
-{"episode":14,"value":null,"times_faster_than_the_last":null},
-{"episode":15,"value":null,"times_faster_than_the_last":null},
-{"episode":16,"value":null,"times_faster_than_the_last":null}
+{"episode":12,"value":288.0000,"times_faster_than_the_last":1.0718},
+{"episode":14,"value":331.3000,"times_faster_than_the_last":1.1503},
+{"episode":15,"value":266.8000,"times_faster_than_the_last":0.8053},
+{"episode":16,"value":374.6000,"times_faster_than_the_last":1.4040}
 ]},
 {"name":"Qwen3-0.6B 训练一步,全部权重","unit":"毫秒","rows":[
 {"episode":6,"value":474.8900,"times_faster_than_the_last":null},
 {"episode":7,"value":288.0000,"times_faster_than_the_last":1.6489},
 {"episode":10,"value":286.6400,"times_faster_than_the_last":1.0047},
 {"episode":11,"value":144.4900,"times_faster_than_the_last":1.9838},
-{"episode":12,"value":null,"times_faster_than_the_last":null},
-{"episode":13,"value":null,"times_faster_than_the_last":null},
-{"episode":14,"value":null,"times_faster_than_the_last":null},
-{"episode":15,"value":null,"times_faster_than_the_last":null},
-{"episode":16,"value":null,"times_faster_than_the_last":null}
+{"episode":12,"value":134.4200,"times_faster_than_the_last":1.0749},
+{"episode":13,"value":117.5600,"times_faster_than_the_last":1.1434},
+{"episode":15,"value":145.2300,"times_faster_than_the_last":0.8095},
+{"episode":16,"value":116.0800,"times_faster_than_the_last":1.2511}
 ]},
 {"name":"Qwen3-0.6B 教一步,只学旁边的","unit":"毫秒","rows":[
-{"episode":12,"value":null,"times_faster_than_the_last":null},
-{"episode":13,"value":null,"times_faster_than_the_last":null},
-{"episode":14,"value":null,"times_faster_than_the_last":null},
-{"episode":15,"value":null,"times_faster_than_the_last":null},
-{"episode":16,"value":null,"times_faster_than_the_last":null}
+{"episode":14,"value":62.6700,"times_faster_than_the_last":null}
 ]}
 ],
 "one_token_after_64":[
@@ -71,5 +65,16 @@
 {"weights":"4 bits","episode":11,"at_least_ms":1.2025,"wall_ms":3.0124,"gpu_ms":2.0741,"share_of_ceiling":0.3992}
 ],
 "on_and_on":[
-
+{"episode":12,"weights":"FP32","way":"as in episode 11","tokens_per_second":88.8300,"share_of_ceiling":0.7322},
+{"episode":12,"weights":"FP32","way":"played from a recording","tokens_per_second":93.6300,"share_of_ceiling":0.7717},
+{"episode":12,"weights":"FP32","way":"two on their way","tokens_per_second":89.0700,"share_of_ceiling":0.7342},
+{"episode":12,"weights":"4 bits","way":"as in episode 11","tokens_per_second":255.5900,"share_of_ceiling":0.3097},
+{"episode":12,"weights":"4 bits","way":"played from a recording","tokens_per_second":330.2900,"share_of_ceiling":0.4002},
+{"episode":12,"weights":"4 bits","way":"two on their way","tokens_per_second":425.3800,"share_of_ceiling":0.5154},
+{"episode":16,"weights":"FP32","way":"as in episode 11","tokens_per_second":80.7000,"share_of_ceiling":0.6651},
+{"episode":16,"weights":"FP32","way":"played from a recording","tokens_per_second":87.2600,"share_of_ceiling":0.7192},
+{"episode":16,"weights":"FP32","way":"two on their way","tokens_per_second":85.3400,"share_of_ceiling":0.7034},
+{"episode":16,"weights":"4 bits","way":"as in episode 11","tokens_per_second":279.1700,"share_of_ceiling":0.3382},
+{"episode":16,"weights":"4 bits","way":"played from a recording","tokens_per_second":356.2000,"share_of_ceiling":0.4316},
+{"episode":16,"weights":"4 bits","way":"two on their way","tokens_per_second":418.3200,"share_of_ceiling":0.5068}
 ]}

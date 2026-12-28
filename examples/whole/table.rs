@@ -31,19 +31,16 @@ fn column(name: &str, what: &str, more_is_better: bool, found: &[(usize, f64)]) 
     println!("| 集 | 数 | 是上一次的几倍快 |\n| --- | --- | --- |");
     let (mut rows, mut before) = (vec![], None::<f64>);
     for episode in [3, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16] {
-        let now = found.iter().find(|x| x.0 == episode).map(|x| x.1);
-        if now.is_none() && episode < 12 {
-            continue; // this episode did not measure it
-        }
-        let times =
-            now.zip(before).map(|(now, before)| if more_is_better { now / before } else { before / now });
-        println!("| {episode} | {} | {} |", shown(now, 2), times.map_or("—".into(), |x| format!("{x:.2}")));
+        // An episode that did not measure it has no row.
+        let Some(now) = found.iter().find(|x| x.0 == episode).map(|x| x.1) else { continue };
+        let times = before.map(|before| if more_is_better { now / before } else { before / now });
+        println!("| {episode} | {now:.2} | {} |", times.map_or("—".into(), |x| format!("{x:.2}")));
         rows.push(format!(
             "{{\"episode\":{episode},\"value\":{},\"times_faster_than_the_last\":{}}}",
-            json(now),
+            json(Some(now)),
             json(times)
         ));
-        before = now.or(before);
+        before = Some(now);
     }
     format!("{{\"name\":{name:?},\"unit\":{what:?},\"rows\":[\n{}\n]}}", rows.join(",\n"))
 }
