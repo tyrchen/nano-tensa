@@ -99,6 +99,7 @@ pub fn step(
         steps.join(",\n")
     );
     let path = match (fuse, stream) {
+        _ if super::is_other(&model) => "film/open_step-16.json",
         _ if replay => "film/open_step-12.json",
         (true, _) => "film/open_step-11.json",
         (_, true) => "film/open_step-10.json",

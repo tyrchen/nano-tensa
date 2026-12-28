@@ -8,7 +8,7 @@ M, OUT = sys.argv[1:3]
 tok = AutoTokenizer.from_pretrained(M)
 model = AutoModelForCausalLM.from_pretrained(M, dtype=torch.float32, attn_implementation="eager")
 ask = tok.apply_chat_template([{"role": "user", "content": "“床前明月光”的下一句是什么？"}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
-ask, answer = tok(ask)["input_ids"], tok("疑是地上霜。<|im_end|>")["input_ids"]
+ask, answer = tok(ask)["input_ids"], tok("疑是地上霜。" + tok.eos_token)["input_ids"]
 ids = torch.tensor([ask + answer])
 labels = ids.clone(); labels[0, :len(ask)] = -100
 def loss():

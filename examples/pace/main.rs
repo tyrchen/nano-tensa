@@ -19,8 +19,8 @@
 //!   cargo run --release --example pace -- 3 save       # and append them to film/pace.json, if they count
 //!   cargo run --release --example pace -- 3 save now   # do not wait for a quiet GPU; mark them provisional
 //!
-//! From episode 14 on the open model writes with a small part beside its weights, and the training step teaches only
-//! that part (src/small.rs), with the same 128 tokens. Teaching all weights is what it was: the same commands.
+//! In episodes 14 and 15 the open model writes with a small part beside its weights, and the training step teaches only
+//! that part (src/small.rs), with the same 128 tokens. Episode 16 teaches all weights again.
 //!
 //! A provisional row is replaced by the next one of the same episode and model. A row that counts is never replaced.
 
@@ -224,7 +224,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(folder) = folder {
         let words = Words::open(&format!("{folder}/tokenizer.json"))?;
         let mut model = Model::open(&gpu, squeezed.unwrap_or(folder))?;
-        let small_part = episode >= 14;
+        // The last episode teaches all weights again, so that its numbers can stand beside those of the first ones.
+        let small_part = [14, 15].contains(&episode);
         if small_part {
             small::attach(&gpu, &mut model, &small::PLACES, small::RANK, small::SCALE, SEED);
         }

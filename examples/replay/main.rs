@@ -5,7 +5,8 @@
 //!   cargo run --release --example replay -- answers <folder> <4-bit> <answers> # no clock: film/replay-answers.json
 //!   cargo run --release --example replay -- token <folder> <4-bit folder>      # film/replay-token.json
 //!   cargo run --release --example replay -- step <folder>                      # film/replay-step.json
-//!   cargo run --release --example replay -- strip <folder>                     # film/gap-12.json or gap-12-four.json
+//!   cargo run --release --example replay -- strip <folder>                     # film/gap-12.json or gap-12-four.json;
+//!                                                                              # with 16 behind it gap-16.json
 //!   sh examples/replay/measure.sh <folder> <4-bit folder>                      # everything with a clock
 //!
 //! With the word `now` at the end it does not wait for a quiet GPU, writes to out/ and not to film/, and everything is
@@ -104,10 +105,17 @@ fn main() -> Result<(), Box<dyn Error>> {
             file = "replay-step.json";
             rest = steps::steps(&bench, folder)?;
         }
-        ["strip", folder] => {
-            bench = Bench::new(&chip, "strip");
+        // The same strip for the assembled engine of episode 16, in files of its own.
+        ["strip", folder] | ["strip", folder, "16"] => {
+            let last = args.len() == 3;
+            bench = Bench::new(&chip, if last { "strip-16" } else { "strip" });
             let (all, four) = strip::strip(&bench, &limits, folder)?;
-            file = if four { "gap-12-four.json" } else { "gap-12.json" };
+            file = match (last, four) {
+                (false, false) => "gap-12.json",
+                (false, true) => "gap-12-four.json",
+                (true, false) => "gap-16.json",
+                (true, true) => "gap-16-four.json",
+            };
             rest = all;
         }
         _ => return Err("see the first lines of examples/replay/main.rs".into()),

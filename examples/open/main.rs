@@ -9,17 +9,18 @@
 //! go to film/open-11.json and film/open_step-11.json. Without it nothing is fused, as before episode 11.
 //! With `replay` instead of `fuse`, commands also run side by side in planned memory, and all tokens but the first few are
 //! played from a recording: film/open-12.json and film/open_step-12.json.
+//! A model of another family is episode 16: film/open-16.json and film/open_step-16.json.
 
 mod step;
 
 use nano_tensa::ahead;
 use nano_tensa::attention::Attention;
-use nano_tensa::chat::{Turn, page};
+use nano_tensa::chat::{Turn, ends, page};
 use nano_tensa::data::Rng;
 use nano_tensa::fuse::Fuse;
 use nano_tensa::gpu::Gpu;
 use nano_tensa::json::Json;
-use nano_tensa::model::Model;
+use nano_tensa::model::{Habits, Model, Parts};
 use nano_tensa::replay::Line;
 use nano_tensa::tape::Tape;
 use nano_tensa::weights::Weights;
@@ -39,6 +40,11 @@ fn furthest(ours: &[f32], theirs: &[f32]) -> (f32, f32) {
     let largest = |numbers: &mut dyn Iterator<Item = f32>| numbers.fold(0.0, f32::max);
     let difference = largest(&mut ours.iter().zip(theirs).map(|(a, b)| (a - b).abs()));
     (difference, largest(&mut theirs.iter().map(|x| x.abs())))
+}
+
+/// Not a Qwen3 model?
+fn is_other(model: &Model) -> bool {
+    matches!(model.config.parts, Parts::Open { habits, .. } if habits != Habits::QWEN3)
 }
 
 fn best(scores: &[f32]) -> u32 {
@@ -73,7 +79,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     println!("{} parameters, {} bytes on the GPU", model.config.parameters(), gpu.memory());
     let vocab = model.config.vocab;
-    let ends = [words.mark("<|im_end|>"), words.mark("<|endoftext|>")];
+    let ends = ends(&words);
+    let other = is_other(&model);
 
     let cases = Json::parse(&fs::read_to_string(format!("{answers}/cases.json"))?)?;
     let mut rows = vec![];
@@ -158,6 +165,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     fs::write(
         match (fuse, stream) {
+            _ if other => "film/open-16.json",
             _ if replay => "film/open-12.json",
             (true, _) => "film/open-11.json",
             (_, true) => "film/open-10.json",

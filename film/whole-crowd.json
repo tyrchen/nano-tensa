@@ -1,0 +1,6 @@
+{"people_at_a_time":16,"rows":[
+{"model_type":"qwen3","four_bits":true,"guesses":0,"visitors":48,"same_answer":48,"tokens":4385,"passes":459,"recorded":20,"played":362,"recording_bytes":8045568,"commands":241538,"shapes_if_lists_are_filled_up_to":{"1":66,"16":25,"64":20,"256":16}},
+{"model_type":"qwen3","four_bits":true,"guesses":4,"visitors":48,"same_answer":48,"tokens":4385,"passes":352,"recorded":56,"played":221,"recording_bytes":52005888,"commands":186660,"shapes_if_lists_are_filled_up_to":{"1":137,"16":75,"64":56,"256":42}},
+{"model_type":"ernie4_5","four_bits":true,"guesses":0,"visitors":48,"same_answer":48,"tokens":4385,"passes":459,"recorded":28,"played":364,"recording_bytes":16796160,"commands":156114,"shapes_if_lists_are_filled_up_to":{"1":70,"16":31,"64":28,"256":24}},
+{"model_type":"ernie4_5","four_bits":true,"guesses":4,"visitors":48,"same_answer":48,"tokens":4385,"passes":369,"recorded":52,"played":251,"recording_bytes":44457984,"commands":127026,"shapes_if_lists_are_filled_up_to":{"1":151,"16":77,"64":52,"256":42}}
+]}
